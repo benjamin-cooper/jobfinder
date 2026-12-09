@@ -1,0 +1,17 @@
+{
+  "name": "job-finder",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "start": "node scripts/start.mjs",
+    "prune": "node scripts/prune-dead-slugs.mjs",
+    "prune:write": "node scripts/prune-dead-slugs.mjs --write"
+  },
+  "devDependencies": {
+    "vite": "^5.4.0"
+  }
+}

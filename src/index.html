@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title id="pageTitle">Job Finder</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&family=Big+Shoulders:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./styles.css">
+<script>
+  (function() {
+    try {
+      var saved = localStorage.getItem('jf_theme');
+      var theme = saved || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+      if (theme === 'light') document.documentElement.setAttribute('data-theme', 'light');
+    } catch {}
+  })();
+</script>
+</head>
+<body>
+<div class="grain"></div>
+<div class="wrap">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="header-left">
+      <div class="eyebrow" id="headerEyebrow">Job Finder</div>
+      <h1>Find your next<br><em>perfect role</em></h1>
+      <p class="header-sub" id="headerSub">Set up your profile to get started.</p>
+    </div>
+    <!-- Auto-refresh -->
+    <div class="auto-panel">
+      <button id="themeToggle" class="theme-toggle" onclick="toggleTheme()" title="Toggle light/dark theme">🌙</button>
+      <span class="auto-label">Auto-refresh</span>
+      <label class="toggle-switch">
+        <input type="checkbox" id="autoToggle" onchange="toggleAuto()">
+        <span class="slider"></span>
+      </label>
+      <span class="auto-label">every 24 hrs</span>
+      <div class="auto-status" id="autoStatus">off</div>
+      <div class="countdown-bar" id="countdownBar"><div class="countdown-fill" id="countdownFill" style="width:100%"></div></div>
+    </div>
+  </div>
+
+
+  <!-- Profile config -->
+  <div class="config">
+    <div class="config-top" onclick="toggleCfg('profile')">
+      <div class="config-left">
+        <span class="panel-jack" id="jackProfile"></span>
+        <span class="cfg-label">Profile &amp; Resume</span>
+        <span class="cfg-preview" id="cfgProfilePreview">Not set up yet: run the setup wizard</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button onclick="event.stopPropagation();showSetupWizard()" class="btn-util" title="Run setup wizard to regenerate search profile">⚙ setup wizard</button>
+        <span class="toggle-btn" id="togProfile">▾ edit</span>
+      </div>
+    </div>
+    <div class="config-body" id="cfgProfile">
+      <div class="field">
+        <div class="resume-toggle">
+          <span class="auto-label" style="align-self:center;margin-right:4px;">Mode:</span>
+          <button class="resume-tab active" onclick="setResumeMode('focused', this)">Focused</button>
+          <button class="resume-tab" onclick="setResumeMode('broad', this)">Broad (optional second version)</button>
+        </div>
+        <label id="resumeLabel">Focused resume: tailored to your target industries</label>
+        <textarea id="resume" style="display:block" oninput="saveResumeEdits()"></textarea>
+        <textarea id="resumeBroad" style="display:none" oninput="saveResumeEdits()"></textarea>
+        <div id="resumeAnalysisStatus" style="font-family:'IBM Plex Mono',monospace;font-size:10px;margin-top:6px;color:var(--muted);min-height:16px;"></div>
+      </div>
+      <div class="field" style="margin-top:0.75rem;border-top:1px solid var(--border);padding-top:0.75rem;">
+        <label style="display:flex;align-items:center;gap:8px;">
+          Search profile: target titles &amp; skills Claude uses to find jobs
+          <button id="regenProfileBtn" onclick="regenProfileFromResume()" class="btn-field-regen">↺ regenerate</button>
+          <button onclick="(()=>{const s=document.getElementById('profileSummaryEdit').value.trim();if(!s)return;localStorage.setItem('jf_profile_summary',s);_saveProfileResumeHash();applyProfileToUI(s);const b=this;b.textContent='✓ Saved';b.style.color='var(--accent2)';setTimeout(()=>{b.textContent='Save';b.style.color=''},1800);})()" class="btn-field-save">Save</button>
+        </label>
+        <textarea id="profileSummaryEdit" style="min-height:140px;font-size:11px;line-height:1.7;" placeholder="No profile summary yet. Click ↺ regenerate to create one from your resume."></textarea>
+        <div id="profileRegenStatus" class="opt-muted" style="margin-top:4px;">Edit the PERFECT / STRONG / ADJACENT title lines directly to tune what Claude searches for.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Search Preferences config -->
+  <div class="config" style="margin-bottom:1.25rem;">
+    <div class="config-top" onclick="toggleCfg('prefs')">
+      <div class="config-left">
+        <span class="panel-jack live"></span>
+        <span class="cfg-label">Search Preferences</span>
+        <span class="cfg-preview">Location · Salary · Employer · Role focus · Industries</span>
+      </div>
+      <span class="toggle-btn" id="togPrefs">▾ edit</span>
+    </div>
+    <div class="config-body" id="cfgPrefs">
+      <div class="row2">
+        <div class="field">
+          <label>Location preference</label>
+          <select id="location" onchange="localStorage.setItem('jf_location',this.value);renderFilterChips()" style="appearance:none;-webkit-appearance:none;background-image:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23737899' d='M6 8L0 0h12z'/%3E%3C/svg%3E&quot;);background-repeat:no-repeat;background-position:right 12px center;padding-right:32px;cursor:pointer;">
+            <option value="Fully remote, or hybrid in my home area">Remote, or hybrid near home</option>
+            <option value="Fully remote, my time zone preferred">Remote, my time zone preferred</option>
+            <option value="Fully remote, US only">Remote, any US time zone</option>
+            <option value="Fully remote, worldwide">Remote, anywhere</option>
+            <option value="My home area (hybrid or on-site OK)">Near home, in-office / hybrid OK</option>
+          </select>
+        </div>
+        <div class="field">
+          <label id="minSalLabel">Min salary (USD/yr)</label>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <select id="currency" onchange="saveCurrency()" style="background:var(--surface2);border:1px solid var(--border2);border-radius:6px;color:var(--sub);font-family:'IBM Plex Mono',monospace;font-size:12px;padding:10px 8px;outline:none;cursor:pointer;flex-shrink:0;width:80px;">
+              <option value="USD">USD</option>
+              <option value="EUR">EUR</option>
+              <option value="GBP">GBP</option>
+              <option value="CAD">CAD</option>
+            </select>
+            <input id="minSal" type="number" value="140000" step="5000" oninput="renderFilterChips()" style="flex:1;">
+            <button id="saveSalBtn" onclick="saveMinSal()" class="btn-test" style="font-size:11px;flex-shrink:0;">Save</button>
+          </div>
+          <div id="salSaveStatus" style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted);min-height:14px;margin-top:4px;"></div>
+        </div>
+      </div>
+      <div id="generalPrefs" style="display:none">
+        <div class="row2" style="margin-top:0.5rem;">
+          <div class="field">
+            <label>Home area <span class="opt-muted" style="margin-left:4px;">city + nearby towns where hybrid/on-site works, comma-separated</span></label>
+            <input id="homeArea" type="text" placeholder="e.g. Chicago, Evanston, Oak Park" onchange="saveHomePrefs()">
+          </div>
+          <div class="field">
+            <label>Time zone for remote roles</label>
+            <select id="homeTz" onchange="saveHomePrefs()">
+              <option value="any">Any US time zone</option>
+              <option value="eastern">Eastern</option>
+              <option value="central">Central</option>
+              <option value="mountain">Mountain</option>
+              <option value="pacific">Pacific</option>
+            </select>
+          </div>
+        </div>
+        <div class="field" style="margin-top:0.5rem;">
+          <label>Never show me <span class="opt-muted" style="margin-left:4px;">these roles are filtered out or scored down</span></label>
+          <div class="wiz-industries" id="exclusionBoxes"></div>
+        </div>
+      </div>
+      <div class="field" style="margin-top:0.5rem;">
+        <label>Current Employer <span class="opt-muted" style="margin-left:4px;">always excluded from results &amp; discovery</span></label>
+        <input id="currentEmployer" type="text" placeholder="e.g. Acme Corp" oninput="saveCurrentEmployer();renderFilterChips()">
+      </div>
+      <div class="field" style="margin-top:0.75rem;border-top:1px solid var(--border);padding-top:0.75rem;">
+        <label style="margin-bottom:8px;display:block;">Role Focus <span class="opt-muted" style="margin-left:4px;">sets which job titles the ATS keyword filter matches</span></label>
+        <div id="rolePresetChips" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+      </div>
+      <div class="field" style="margin-top:0.75rem;border-top:1px solid var(--border);padding-top:0.75rem;">
+        <label style="margin-bottom:8px;display:block;">Industry Filter <span class="opt-muted" style="margin-left:4px;">limit ATS scan to specific sectors · all scanned by default</span></label>
+        <div id="industryFilterChips" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scoring Weights config -->
+  <div class="config" style="margin-bottom:1.25rem;">
+    <div class="config-top" onclick="toggleCfg('scoring')">
+      <div class="config-left">
+        <span class="panel-jack live"></span>
+        <span class="cfg-label">Scoring Weights</span>
+        <span class="cfg-preview" id="cfgScoringPreview">Role · Skills · Industry · Seniority · Location · Salary</span>
+      </div>
+      <span class="toggle-btn" id="togScoring">▾ edit</span>
+    </div>
+    <div class="config-body" id="cfgScoring">
+      <div class="sw-grid">
+        <div class="sw-row">
+          <div class="sw-head"><span class="sw-name">Role fit</span><span class="sw-val" id="swRoleVal">2×</span></div>
+          <input type="range" class="sw-slider" id="swRole" min="0" max="2" step="0.25" value="2" oninput="updateWeights()">
+        </div>
+        <div class="sw-row">
+          <div class="sw-head"><span class="sw-name">Skills</span><span class="sw-val" id="swSkillsVal">1×</span></div>
+          <input type="range" class="sw-slider" id="swSkills" min="0" max="2" step="0.25" value="1" oninput="updateWeights()">
+        </div>
+        <div class="sw-row">
+          <div class="sw-head"><span class="sw-name">Industry</span><span class="sw-val" id="swIndustryVal">1.5×</span></div>
+          <input type="range" class="sw-slider" id="swIndustry" min="0" max="2" step="0.25" value="1.5" oninput="updateWeights()">
+        </div>
+        <div class="sw-row">
+          <div class="sw-head"><span class="sw-name">Seniority</span><span class="sw-val" id="swSeniorityVal">0.75×</span></div>
+          <input type="range" class="sw-slider" id="swSeniority" min="0" max="2" step="0.25" value="0.75" oninput="updateWeights()">
+        </div>
+        <div class="sw-row">
+          <div class="sw-head"><span class="sw-name">Location</span><span class="sw-val" id="swLocationVal">1×</span></div>
+          <input type="range" class="sw-slider" id="swLocation" min="0" max="2" step="0.25" value="1" oninput="updateWeights()">
+        </div>
+        <div class="sw-row">
+          <div class="sw-head"><span class="sw-name">Salary</span><span class="sw-val" id="swSalaryVal">0.75×</span></div>
+          <input type="range" class="sw-slider" id="swSalary" min="0" max="2" step="0.25" value="0.75" oninput="updateWeights()">
+        </div>
+      </div>
+      <div class="opt-row" style="margin-top:0.25rem;">
+        <span class="opt-muted" style="flex:1;">0× = off · 1× = neutral · 2× = double. Re-scores instantly. "Reset" restores tuned defaults.</span>
+        <button onclick="resetWeights()" class="btn-util">Reset to defaults</button>
+      </div>
+      <div class="config-subsection">
+        <div class="config-subsection-label">Search freshness cutoff</div>
+        <div class="opt-row">
+          <select id="freshnessCutoff" onchange="saveFreshnessCutoff()" class="auto-interval" style="font-size:11px;padding:4px 8px;">
+            <option value="30">30 days</option>
+            <option value="45" selected>45 days (default)</option>
+            <option value="60">60 days</option>
+            <option value="90">90 days</option>
+          </select>
+          <span class="opt-muted">jobs older than this are excluded from Claude search results</span>
+        </div>
+      </div>
+      <div class="config-subsection">
+        <div class="config-subsection-label">Employment type</div>
+        <div class="opt-row">
+          <label class="checkbox-label"><input type="checkbox" id="empFull" checked onchange="saveEmpTypes()">Full-time</label>
+          <label class="checkbox-label"><input type="checkbox" id="empPart" onchange="saveEmpTypes()">Part-time</label>
+          <label class="checkbox-label"><input type="checkbox" id="empContract" onchange="saveEmpTypes()">Contract / Freelance</label>
+        </div>
+      </div>
+      <div class="config-subsection">
+        <div class="config-subsection-label">Region</div>
+        <div class="opt-row">
+          <label class="checkbox-label"><input type="checkbox" id="regionUKEU" onchange="saveRegion()">Include UK / EU roles</label>
+        </div>
+        <div class="config-subsection-note">UK/EU remote scores 22 · hybrid 12 · on-site 8 (vs US remote 35)</div>
+      </div>
+      <div class="config-subsection">
+        <div class="opt-row" style="margin-bottom:8px;">
+          <div class="config-subsection-label" style="flex:1;margin-bottom:0;">Industry priority</div>
+          <button onclick="refreshIndustryKeywords()" class="btn-util">Refresh keywords</button>
+          <button onclick="resetIndustryPriorities()" class="btn-util">Reset to defaults</button>
+        </div>
+        <div class="opt-muted" style="margin-bottom:8px;">Drag to reorder: top industries score highest. Score shown assumes weight 1×.</div>
+        <div id="industryPriorityList"></div>
+        <div class="ind-add">
+          <div style="position:relative;flex:1;min-width:120px;">
+            <input id="newIndLabel" type="text" placeholder="Industry name" style="width:100%;"
+              oninput="showIndustrySuggestions(this.value)"
+              onkeydown="handleIndKey(event)"
+              onblur="setTimeout(()=>{if(!document.getElementById('indSuggestBox').matches(':hover'))hideIndustrySuggestions()},200)">
+            <div id="indSuggestBox" style="display:none;background:var(--surface2);border:1px solid var(--border2);border-radius:8px;z-index:9999;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,0.5);max-height:280px;overflow-y:auto;"></div>
+          </div>
+          <input id="newIndKeywords" type="text" placeholder="keywords (optional, comma-sep)" style="flex:2;min-width:160px;" onkeydown="if(event.key==='Enter')addIndustry()">
+          <button class="ind-add-btn" onclick="addIndustry()">+ Add</button>
+        </div>
+      </div>
+      <div class="config-subsection">
+        <div class="opt-row" style="margin-bottom:8px;">
+          <div class="config-subsection-label" style="flex:1;margin-bottom:0;">Global keywords</div>
+          <button onclick="resetExtraKeywords()" class="btn-util">Reset to defaults</button>
+        </div>
+        <div class="opt-muted" style="margin-bottom:8px;">Matched against every job's title and description, for any industry, and added to your resume keywords. Industry keywords above only match company names. Comma-separated.</div>
+        <label class="opt-muted" for="extraKwStrong">Strong (core to your work, boosts role and skills fit)</label>
+        <textarea id="extraKwStrong" rows="2" style="width:100%;margin-bottom:8px;" onchange="saveExtraKeywords()"></textarea>
+        <label class="opt-muted" for="extraKwGood">Good (relevant, smaller boost)</label>
+        <textarea id="extraKwGood" rows="2" style="width:100%;" onchange="saveExtraKeywords()"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- Company Controls config -->
+  <div class="config" style="margin-bottom:1.25rem;">
+    <div class="config-top" onclick="toggleCfg('companies')">
+      <div class="config-left">
+        <span class="panel-jack live"></span>
+        <span class="cfg-label">Company Controls</span>
+        <span class="cfg-preview">Blocklist &amp; ATS slug lookup</span>
+      </div>
+      <span class="toggle-btn" id="togCompanies">▾ edit</span>
+    </div>
+    <div class="config-body" id="cfgCompanies">
+      <div class="field">
+        <label>Company Slug Finder <span class="opt-muted" style="margin-left:4px;">check if a company is on Greenhouse / Lever / Ashby / Workable / Teamtailor / Recruitee / SmartRecruiters / Workday</span></label>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <input type="text" id="slugFinderInput" placeholder="Company names, or paste a job's Apply link (comma-separated)" style="flex:1;min-width:180px;font-family:'IBM Plex Sans',sans-serif;font-size:13px;" onkeydown="if(event.key==='Enter')findCompanySlugs()">
+          <button onclick="findCompanySlugs()" class="btn-test" style="font-size:11px;">Find →</button>
+          <button id="discoverBtn" onclick="discoverCompanies()" class="btn-cl" style="padding:9px 16px;">✦ Discover →</button>
+        </div>
+        <div id="slugFinderResults" style="font-family:'IBM Plex Mono',monospace;font-size:11px;margin-top:8px;line-height:2;"></div>
+        <div id="savedSlugsList" style="margin-top:10px;"></div>
+        <div style="margin-top:6px;">
+          <button onclick="const d=JSON.parse(localStorage.getItem('jf_dead_slugs')||'{}');const n=(d.gh?.length||0)+(d.lever?.length||0)+(d.ashby?.length||0);localStorage.removeItem('jf_dead_slugs');localStorage.removeItem('jf_bad_gh_slugs');document.getElementById('badSlugCount').textContent='';this.textContent='✓ cleared '+n+' dead slugs';this.style.color='var(--accent2)';setTimeout(()=>{this.textContent='clear dead slug cache';this.style.color=''},2500);" style="background:none;border:none;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px;">clear dead slug cache</button>
+          <span id="badSlugCount" style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);margin-left:6px;"></span>
+          <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);margin-left:12px;">·</span>
+          <button id="clearCacheBtn" onclick="clearProxyCache()" style="background:none;border:none;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px;margin-left:6px;">clear Workday cache</button>
+          <span id="cacheStatus" style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);margin-left:6px;"></span>
+        </div>
+      </div>
+      <div class="field" style="margin-top:1rem;border-top:1px solid var(--border);padding-top:1rem;">
+        <label>Blocked Companies <span class="opt-muted" style="margin-left:4px;">one per line, permanently filtered from results</span></label>
+        <textarea id="blockedCompanies" style="min-height:70px;font-size:12px;" placeholder="e.g. Accenture&#10;IBM&#10;Deloitte" oninput="saveBlockedCompanies()"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- Connection config -->
+  <div class="config" style="margin-bottom:1.25rem;">
+    <div class="config-top" onclick="toggleCfg('connection')">
+      <div class="config-left">
+        <span class="panel-jack" id="jackConnection"></span>
+        <span class="cfg-label">Connection</span>
+        <span class="cfg-preview">API key &amp; proxy</span>
+      </div>
+      <span class="toggle-btn" id="togConnection">▾ edit</span>
+    </div>
+    <div class="config-body" id="cfgConnection">
+      <div class="field">
+        <label>Anthropic API Key <span class="opt-muted" style="margin-left:4px;color:var(--accent2);">saved in browser, survives file updates</span></label>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input type="password" id="apiKeyInput" placeholder="sk-ant-..." style="flex:1;">
+          <button onclick="toggleKeyVisible()" id="keyToggleBtn" class="btn-test" style="font-size:11px;">show</button>
+          <button onclick="saveApiKey()" id="saveKeyBtn" class="btn-test" style="font-size:11px;">Save</button>
+        </div>
+        <div id="keyStatus" style="font-family:'IBM Plex Mono',monospace;font-size:10px;margin-top:5px;color:var(--muted);"></div>
+      </div>
+      <div class="field" style="margin-top:0.75rem;">
+        <label>Proxy URL <span class="opt-muted" style="margin-left:4px;">optional: Cloudflare Worker URL to avoid CORS key exposure</span></label>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input type="text" id="proxyUrlInput" placeholder="https://your-worker.workers.dev" style="flex:1;font-family:'IBM Plex Mono',monospace;font-size:12px;">
+          <button onclick="saveProxyUrl()" class="btn-test" style="font-size:11px;">Save</button>
+        </div>
+        <div id="proxyStatus" style="font-family:'IBM Plex Mono',monospace;font-size:10px;margin-top:5px;color:var(--muted);"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Kept in sync with the actual direct-fetch sources (server.js/main.js atsFetch) and AI-search
+       targets (sharedFilters/startupSearch) -- this drifted out of sync with reality once before
+       (same class of bug as the post-scan footnote, fixed earlier): several chips here (Indeed,
+       Glassdoor, Dice, Ladders, Built In, The Muse, ZipRecruiter, The Digilogue, Pallet, generic
+       "Company careers") don't correspond to anything actually searched or fetched, while several
+       real current sources (Ashby, Workday, Personio, BambooHR, Breezy HR, SmartRecruiters, Rostr,
+       Jobicy, Hacker News) were missing entirely. -->
+  <div class="meta-row">
+    <span class="meta-chip active">Greenhouse</span>
+    <span class="meta-chip active">Lever</span>
+    <span class="meta-chip active">Ashby</span>
+    <span class="meta-chip active">Workable</span>
+    <span class="meta-chip active">SmartRecruiters</span>
+    <span class="meta-chip active">Personio</span>
+    <span class="meta-chip active">Workday</span>
+    <span class="meta-chip active">BambooHR</span>
+    <span class="meta-chip active">Breezy HR</span>
+    <span class="meta-chip active">Remotive</span>
+    <span class="meta-chip active">RemoteOK</span>
+    <span class="meta-chip active">We Work Remotely</span>
+    <span class="meta-chip active">Rostr</span>
+    <span class="meta-chip active">Jobicy</span>
+    <span class="meta-chip active">Himalayas</span>
+    <span class="meta-chip active">Hacker News</span>
+    <span class="meta-chip active">LinkedIn</span>
+    <span class="meta-chip active">Wellfound</span>
+    <span class="meta-chip active">YC Startup Jobs</span>
+  </div>
+
+  <!-- Active filters (dynamically generated by renderFilterChips()) -->
+  <div class="filter-row" id="filterChipRow"></div>
+
+  <!-- Search bar -->
+  <div class="search-bar">
+    <button class="btn-go" id="goBtn" onclick="runSearch(false)">Search open roles →</button>
+    <button class="btn-test" onclick="runSearch(true)" title="Load fake sample data (no API cost)">test UI</button>
+    <button class="btn-test" id="atsScanBtn" onclick="runSearch(false, true)" title="Directly scan 50+ ATS systems (no API cost)">⚡ ATS scan</button>
+    <button class="btn-stop" id="stopBtn" onclick="stopSearch()">✕ stop</button>
+  </div>
+  <div class="search-opts">
+    <div class="opt-row">
+      <span class="cost-note">~$0.20–0.50 per full scan (Haiku, 4 web-search calls) + a one-time cost the first time new boards need AI scoring · ATS scan is free apart from AI scoring of new jobs · use "test UI" for layout</span>
+      <select id="modelSelect" onchange="localStorage.setItem('jf_model',this.value)" class="auto-interval" style="font-size:10px;padding:3px 8px;">
+        <option value="claude-haiku-5-5" selected>Haiku 5.5 (fastest · cheapest)</option>
+        <option value="claude-haiku-4-5-20251001">Haiku 4.5 (previous)</option>
+        <option value="claude-sonnet-4-6">Sonnet (best quality)</option>
+        <option value="claude-opus-4-6">Opus (most powerful)</option>
+      </select>
+    </div>
+    <div class="opt-row">
+      <label class="inline-toggle">
+        <span class="opt-label">⚡ ATS auto-scan (24h)</span>
+        <label class="toggle-switch" style="flex-shrink:0;">
+          <input type="checkbox" id="atsAutoToggle" onchange="toggleATSAuto()">
+          <span class="slider"></span>
+        </label>
+      </label>
+      <span id="atsAutoStatus" class="opt-muted"></span>
+      <div class="opt-divider"></div>
+      <label class="inline-toggle">
+        <span class="opt-label">verify city-only locations</span>
+        <label class="toggle-switch" style="flex-shrink:0;">
+          <input type="checkbox" id="verifyLocToggle">
+          <span class="slider"></span>
+        </label>
+        <span class="opt-muted">+$0.05–0.10</span>
+      </label>
+      <div class="opt-sep"></div>
+      <label class="inline-toggle">
+        <span class="opt-label">min score:</span>
+        <input type="range" id="scoreThreshold" min="0" max="90" step="5" value="0" oninput="updateScoreThreshold(this.value)" style="width:120px;accent-color:var(--accent);">
+        <span id="scoreThresholdVal" class="sw-val" style="min-width:18px;">0</span>
+      </label>
+      <span id="scoreThresholdNote" class="opt-muted"></span>
+      <div class="opt-sep"></div>
+      <label class="inline-toggle">
+        <span class="opt-label">posted within:</span>
+        <select id="maxAgeSelect" onchange="applyView()" style="font-family:'IBM Plex Mono',monospace;font-size:10px;padding:2px 6px;background:var(--surface2);border:1px solid var(--border2);color:var(--text);border-radius:4px;">
+          <option value="0">all time</option>
+          <option value="7">7 days</option>
+          <option value="14">14 days</option>
+          <option value="30">30 days</option>
+          <option value="60">60 days</option>
+        </select>
+      </label>
+    </div>
+  </div>
+
+  <!-- Progress log -->
+  <div id="progress-wrap">
+    <button id="progress-summary" onclick="toggleProgressLog()"></button>
+    <div id="progress-log"></div>
+  </div>
+
+  <!-- Results toolbar -->
+  <div class="results-toolbar" id="resultsToolbar" style="display:flex">
+    <div class="view-tabs">
+      <button class="view-tab active" id="tabAll" onclick="setView('all')">All <span class="tab-ct" id="ctAll"></span></button>
+      <button class="view-tab" id="tabNew" onclick="setView('new')">New <span class="tab-ct" id="ctNew"></span></button>
+      <button class="view-tab" id="tabFavs" onclick="setView('favorites')">★ Saved <span class="tab-ct" id="ctFavs"></span></button>
+      <button class="view-tab" id="tabApplied" onclick="setView('applied')">✓ Applied <span class="tab-ct" id="ctApplied"></span></button>
+      <button class="view-tab" id="tabTracker" onclick="setView('tracker')">Pipeline <span class="tab-ct" id="ctTracker"></span></button>
+    </div>
+    <div class="toolbar-right">
+      <select id="sortSelect" onchange="applyView()" class="auto-interval" style="font-size:10px;padding:3px 8px;" title="Sort results">
+        <option value="score">Score ↓</option>
+        <option value="date">Newest first</option>
+        <option value="salary">Salary ↓</option>
+        <option value="company">Company A–Z</option>
+      </select>
+      <label class="hide-seen-label">
+        <input type="checkbox" id="hideSeenToggle" onchange="applyView()"> hide seen
+      </label>
+      <button class="clear-btn" id="clearStaleBtn" onclick="clearStaleJobs()" title="Remove jobs older than 14 days from the pool">clear stale</button>
+      <button class="clear-btn" onclick="clearDismissed()" title="Restore dismissed jobs">restore dismissed</button>
+    </div>
+  </div>
+
+  <!-- Text search + source filter -->
+  <div class="filter-bar" id="filterBar" style="display:none;">
+    <input class="filter-search" id="filterSearch" type="text" placeholder="search title, company, industry…" oninput="setFilterText(this.value)">
+    <span id="srcChips"></span>
+  </div>
+
+  <!-- Industry filter chips -->
+  <div class="ind-filter-row" id="indFilterRow"></div>
+
+  <!-- Active resume keyword bar -->
+  <div id="resumeKwBar" style="display:none;padding:4px 0 10px;font-family:'IBM Plex Mono',monospace;font-size:10px;line-height:2;"></div>
+
+  <!-- Follow-up banner -->
+  <div class="followup-banner" id="followupBanner">
+    <span class="followup-banner-lbl">⏰ Follow up due:</span>
+    <span id="followupItems"></span>
+  </div>
+
+  <!-- Results -->
+  <div id="results">
+    <div class="empty">
+      <div class="empty-icon">✦</div>
+      <div class="empty-h">Ready when you are.</div>
+      <div class="empty-s">Hit search to scan 50+ job boards and ATS systems, or toggle auto-refresh to check automatically every 24 hours.</div>
+    </div>
+  </div>
+
+  <div class="footnote" id="footnote" style="display:none">
+    <span id="footnoteSummary">Results from parallel AI searches plus direct ATS scans across Greenhouse, Lever, Ashby, Workable, Teamtailor, Recruitee, SmartRecruiters, Personio, Workday, BambooHR, Breezy HR, Remotive, RemoteOK, We Work Remotely, Rostr, Jobicy, Himalayas, and Hacker News.</span> Industry weighting follows your priority list; the home-area / remote filter is applied at every ATS source. Salary from postings, Glassdoor, or Levels.fyi.<br>Last updated: <span id="searchTime"></span>
+  </div>
+</div>
+
+<!-- Setup Wizard -->
+<div id="setupWizard" style="display:none">
+  <div class="wiz-box">
+    <button class="wiz-close" onclick="closeSetupWizard()" title="Close">✕</button>
+    <div class="wiz-progress"><div class="wiz-bar" id="wizBar" style="width:25%"></div></div>
+
+    <div class="wiz-step" id="wStep1">
+      <div class="wiz-eye">Step 1 of 4</div>
+      <h2>Let's set up your search</h2>
+      <p>Your API key stays in your browser and is only used to call Claude directly. It's never sent anywhere else.</p>
+      <div class="wiz-field">
+        <label>Anthropic API key</label>
+        <input type="password" id="wApiKey" placeholder="sk-ant-...">
+      </div>
+      <div class="wiz-footer">
+        <span class="wiz-skip" onclick="closeSetupWizard()">Skip for now</span>
+        <button class="wiz-btn wiz-btn-primary" onclick="wizardStep(2)">Next →</button>
+      </div>
+    </div>
+
+    <div class="wiz-step" id="wStep2" style="display:none">
+      <div class="wiz-eye">Step 2 of 4</div>
+      <h2>Paste your resume</h2>
+      <p>Used to generate your search profile: the titles, skills, and industries the tool searches and scores for.</p>
+      <div class="wiz-field">
+        <label>Resume</label>
+        <textarea id="wResume" placeholder="Paste your resume text here..."></textarea>
+      </div>
+      <div class="wiz-footer">
+        <button class="wiz-btn" onclick="wizardStep(1)">← Back</button>
+        <button class="wiz-btn wiz-btn-primary" onclick="wizardStep(3)">Next →</button>
+      </div>
+    </div>
+
+    <div class="wiz-step" id="wStep3" style="display:none">
+      <div class="wiz-eye">Step 3 of 4</div>
+      <h2>Your preferences</h2>
+      <p>These guide scoring. They're editable later in the config section.</p>
+      <div class="wiz-grid2">
+        <div class="wiz-field">
+          <label>Home area (for hybrid / on-site)</label>
+          <input type="text" id="wLocation" placeholder="e.g. Chicago, Evanston, Oak Park — or leave blank for remote only">
+        </div>
+        <div class="wiz-field">
+          <label>Min salary (USD/yr)</label>
+          <input type="number" id="wSalary" placeholder="140000">
+        </div>
+      </div>
+      <div class="wiz-field">
+        <label>Target industries (optional)</label>
+        <div class="wiz-industries" id="wIndustries">
+          <label class="wiz-ind"><input type="checkbox" value="Music"> Music</label>
+          <label class="wiz-ind"><input type="checkbox" value="Gaming"> Gaming</label>
+          <label class="wiz-ind"><input type="checkbox" value="Sports"> Sports</label>
+          <label class="wiz-ind"><input type="checkbox" value="Entertainment &amp; Streaming"> Entertainment &amp; Streaming</label>
+          <label class="wiz-ind"><input type="checkbox" value="AI / ML"> AI / ML</label>
+          <label class="wiz-ind"><input type="checkbox" value="Search &amp; Discovery"> Search &amp; Discovery</label>
+          <label class="wiz-ind"><input type="checkbox" value="Social &amp; Creator Economy"> Social &amp; Creator Economy</label>
+          <label class="wiz-ind"><input type="checkbox" value="Publishing &amp; Media"> Publishing &amp; Media</label>
+          <label class="wiz-ind"><input type="checkbox" value="Podcast / Audio"> Podcast / Audio</label>
+          <label class="wiz-ind"><input type="checkbox" value="Health &amp; Wellness Tech"> Health &amp; Wellness Tech</label>
+          <label class="wiz-ind"><input type="checkbox" value="Nonprofit"> Nonprofit</label>
+          <label class="wiz-ind"><input type="checkbox" value="EdTech &amp; Language Learning"> EdTech &amp; Language Learning</label>
+          <label class="wiz-ind"><input type="checkbox" value="Legal Tech"> Legal Tech</label>
+          <label class="wiz-ind"><input type="checkbox" value="Financial Data"> Financial Data</label>
+          <label class="wiz-ind"><input type="checkbox" value="Food/Media"> Food/Media</label>
+          <label class="wiz-ind"><input type="checkbox" value="University"> University</label>
+        </div>
+      </div>
+      <div class="wiz-grid2">
+        <div class="wiz-field">
+          <label>Time zone for remote roles</label>
+          <select id="wTz">
+            <option value="any">Any US time zone</option>
+            <option value="eastern">Eastern</option>
+            <option value="central">Central</option>
+            <option value="mountain">Mountain</option>
+            <option value="pacific">Pacific</option>
+          </select>
+        </div>
+        <div class="wiz-field">
+          <label>Current employer (always hidden)</label>
+          <input type="text" id="wEmployer" placeholder="optional">
+        </div>
+      </div>
+      <div class="wiz-field">
+        <label>Never show me</label>
+        <div class="wiz-industries" id="wExclusions"></div>
+      </div>
+      <div class="wiz-footer">
+        <button class="wiz-btn" onclick="wizardStep(2)">← Back</button>
+        <button class="wiz-btn wiz-btn-primary" id="wGenBtn" onclick="generateProfileSummary()">Generate My Profile →</button>
+      </div>
+      <div class="wiz-status" id="wGenStatus"></div>
+    </div>
+
+    <div class="wiz-step" id="wStep4" style="display:none">
+      <div class="wiz-eye">Step 4 of 4</div>
+      <h2>Review your profile</h2>
+      <p>This is what the tool uses to search and score listings. Edit anything that doesn't look right.</p>
+      <div class="wiz-field">
+        <label>Search profile</label>
+        <textarea id="wSummaryPreview"></textarea>
+      </div>
+      <div class="wiz-footer">
+        <button class="wiz-btn" onclick="wizardStep(3)">← Back</button>
+        <button class="wiz-btn wiz-btn-primary" onclick="saveProfileAndClose()">Save &amp; start searching</button>
+      </div>
+      <div class="wiz-field" style="margin-top:10px;">
+        <label class="wiz-ind"><input type="checkbox" id="wDiscover" checked> Also suggest companies that fit my resume and add the ones with job boards to my list (about a minute)</label>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Cover Letter Modal -->
+<div class="modal-overlay" id="clModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div>
+        <div class="modal-title" id="clModalTitle">Cover Letter</div>
+        <div class="modal-sub" id="clModalSub"></div>
+      </div>
+      <button class="btn-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-tone" id="tonePicker">
+        <span class="filter-lbl" style="align-self:center;">Tone:</span>
+        <button class="tone-btn active" onclick="setTone('professional', this)">Professional</button>
+        <button class="tone-btn" onclick="setTone('conversational', this)">Conversational</button>
+        <button class="tone-btn" onclick="setTone('concise', this)">Concise</button>
+        <button class="tone-btn" onclick="setTone('enthusiastic', this)">Enthusiastic</button>
+      </div>
+      <div class="cl-output" id="clOutput"><span class="cl-placeholder">Click "Generate" to write a tailored cover letter for this role.</span></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-generate" id="btnGenerate" onclick="generateCoverLetter()">Generate cover letter</button>
+      <div class="generating-indicator" id="genIndicator">
+        <div class="gen-dot"></div><div class="gen-dot"></div><div class="gen-dot"></div>
+        <span>Writing...</span>
+      </div>
+      <button class="btn-copy" id="btnCopy" onclick="copyCL()" style="margin-left:auto;">Copy</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="./main.js"></script>
+</body>
+</html>
