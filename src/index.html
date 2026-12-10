@@ -205,7 +205,7 @@
       <div id="generalPrefs" style="display:none">
         <div class="row2" style="margin-top:0.5rem;">
           <div class="field">
-            <label>Home area <span class="opt-muted" style="margin-left:4px;">city + nearby towns where hybrid/on-site works, comma-separated</span></label>
+            <label>Home area <span class="opt-muted">City + nearby towns where hybrid/on-site works, comma-separated</span></label>
             <input id="homeArea" type="text" placeholder="e.g. Chicago, Evanston, Oak Park" onchange="saveHomePrefs()">
           </div>
           <div class="field">
@@ -220,20 +220,20 @@
           </div>
         </div>
         <div class="field" style="margin-top:0.5rem;">
-          <label>Never show me <span class="opt-muted" style="margin-left:4px;">these roles are filtered out or scored down</span></label>
+          <label>Never show me <span class="opt-muted">These roles are filtered out or scored down</span></label>
           <div class="wiz-industries" id="exclusionBoxes"></div>
         </div>
       </div>
       <div class="field" style="margin-top:0.5rem;">
-        <label>Where you work now <span class="opt-muted" style="margin-left:4px;">never shown or suggested</span></label>
+        <label>Where you work now <span class="opt-muted">Never shown or suggested</span></label>
         <input id="currentEmployer" type="text" placeholder="e.g. Acme Corp" oninput="saveCurrentEmployer();renderFilterChips()">
       </div>
       <div class="field" style="margin-top:0.75rem;border-top:1px solid var(--border);padding-top:0.75rem;">
-        <label style="margin-bottom:8px;display:block;">Role focus <span class="opt-muted" style="margin-left:4px;">which job titles the company scan keeps</span></label>
+        <label style="margin-bottom:8px;display:block;">Role focus <span class="opt-muted">Which job titles the company scan keeps</span></label>
         <div id="rolePresetChips" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
       </div>
       <div class="field" style="margin-top:0.75rem;border-top:1px solid var(--border);padding-top:0.75rem;">
-        <label style="margin-bottom:8px;display:block;">Industries <span class="opt-muted" style="margin-left:4px;">limit the company scan to some industries; all by default</span></label>
+        <label style="margin-bottom:8px;display:block;">Industries <span class="opt-muted">Pick some to scan only companies in those industries</span></label>
         <div id="industryFilterChips" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
       </div>
       <div class="config-subsection">
@@ -364,7 +364,7 @@
     </div>
     <div class="config-body" id="cfgCompanies">
       <div class="field">
-        <label>Add a company <span class="opt-muted" style="margin-left:4px;">type a name and Job Finder looks for its job board</span></label>
+        <label>Add a company <span class="opt-muted">Type a name and Job Finder looks for its job board</span></label>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <input type="text" id="slugFinderInput" placeholder="Company names, or paste a job's Apply link (comma-separated)" style="flex:1;min-width:180px;font-family:'Source Sans 3',sans-serif;font-size:13px;" onkeydown="if(event.key==='Enter')findCompanySlugs()">
           <button onclick="findCompanySlugs()" class="btn-test">Look up</button>
@@ -381,7 +381,7 @@
         </div>
       </div>
       <div class="field" style="margin-top:1rem;border-top:1px solid var(--border);padding-top:1rem;">
-        <label>Hidden companies <span class="opt-muted" style="margin-left:4px;">one per line, never shown</span></label>
+        <label>Hidden companies <span class="opt-muted">One per line, never shown</span></label>
         <textarea id="blockedCompanies" style="min-height:70px;font-size:12px;" placeholder="e.g. Accenture&#10;IBM&#10;Deloitte" oninput="saveBlockedCompanies()"></textarea>
       </div>
     </div>
@@ -399,7 +399,7 @@
     </div>
     <div class="config-body" id="cfgConnection">
       <div class="field">
-        <label>Anthropic key <span class="opt-muted" style="margin-left:4px;">saved in this browser only</span></label>
+        <label>Anthropic key <span class="opt-muted">Saved in this browser only</span></label>
         <div style="display:flex;gap:8px;align-items:center;">
           <input type="password" id="apiKeyInput" placeholder="sk-ant-..." style="flex:1;">
           <button onclick="toggleKeyVisible()" id="keyToggleBtn" class="btn-test">show</button>
@@ -408,7 +408,7 @@
         <div id="keyStatus" style="font-family:'Source Sans 3',sans-serif;font-size:10px;margin-top:5px;color:var(--muted);"></div>
       </div>
       <div class="field" style="margin-top:0.75rem;">
-        <label>Model <span class="opt-muted" style="margin-left:4px;">used to score jobs and search the web</span></label>
+        <label>Model <span class="opt-muted">Used to score jobs and search the web</span></label>
         <select id="modelSelect" onchange="localStorage.setItem('jf_model',this.value)">
         <option value="claude-haiku-5-5" selected>Haiku 5.5, fastest and cheapest</option>
         <option value="claude-haiku-4-5-20251001">Haiku 4.5, previous version</option>
@@ -421,7 +421,7 @@
         <div><div>Double-check jobs that only list a city</div><div class="sheet-help">Claude reads the posting to see if it's remote or hybrid. Adds 5 to 10 cents a scan.</div></div>
       </div>
       <div class="field" style="margin-top:0.75rem;">
-        <label>Web search: skip jobs older than <span class="opt-muted" style="margin-left:4px;">only for jobs Claude finds on the web, not your companies</span></label>
+        <label>Web search: skip jobs older than <span class="opt-muted">Only for jobs Claude finds on the web, not your companies</span></label>
         <select id="freshnessCutoff" onchange="saveFreshnessCutoff()">
             <option value="30">30 days</option>
             <option value="45" selected>45 days (default)</option>
@@ -430,7 +430,7 @@
         </select>
       </div>
       <div class="field" style="margin-top:0.75rem;">
-        <label>Proxy address <span class="opt-muted" style="margin-left:4px;">optional, leave blank unless you set one up</span></label>
+        <label>Proxy address <span class="opt-muted">Optional, leave blank unless you set one up</span></label>
         <div style="display:flex;gap:8px;align-items:center;">
           <input type="text" id="proxyUrlInput" placeholder="https://your-worker.workers.dev" style="flex:1;font-family:'Source Sans 3',sans-serif;font-size:12px;">
           <button onclick="saveProxyUrl()" class="btn-test">Save</button>

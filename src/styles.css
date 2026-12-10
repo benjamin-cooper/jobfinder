@@ -715,3 +715,7 @@
   .btn-small { font-size: 13px; padding: 4px 10px; }
   .btn-primary { box-shadow: 0 1px 0 var(--border2); }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Settings field labels: the name reads first, its explanation sits quietly underneath */
+  .settings-sheet .field > label:not(.checkbox-label), .settings-sheet .config-subsection-label { font-size: 15px; font-weight: 600; color: var(--text); letter-spacing: 0; }
+  .settings-sheet .field > label:not(.checkbox-label) > .opt-muted { display: block; margin: 2px 0 0; font-size: 13px; font-weight: 400; color: var(--sub); line-height: 1.4; }

@@ -533,10 +533,22 @@ function renderScanIndustryFilter() {
   if (!container) return;
   const active = new Set(getActiveIndustries());
   const total = Object.values(INDUSTRY_GROUPS).flat().length;
-  container.innerHTML = Object.keys(INDUSTRY_GROUPS).map(ind =>
-    `<button class="role-preset-chip${active.has(ind) ? ' active' : ''}" onclick="toggleIndustry('${ind}')">${ind}</button>`
-  ).join('') + (active.size ? ` <span class="opt-muted" style="font-size:10px;margin-left:4px;">${[...active].flatMap(i=>INDUSTRY_GROUPS[i]||[]).filter((v,i,a)=>a.indexOf(v)===i).length}/${total} cos</span>` : '');
+  let tracked = total;
+  try { tracked = _wizTrackedCount(); } catch {}
+  const picked = [...active].flatMap(i => INDUSTRY_GROUPS[i] || []).filter((v, i, a) => a.indexOf(v) === i).length;
+  container.innerHTML = `<button class="role-preset-chip${active.size ? '' : ' active'}" onclick="clearIndustries()">All industries</button>` +
+    Object.keys(INDUSTRY_GROUPS).map(ind =>
+      `<button class="role-preset-chip${active.has(ind) ? ' active' : ''}" onclick="toggleIndustry('${ind}')">${ind}</button>`
+    ).join('') +
+    `<div class="opt-muted" style="flex-basis:100%;margin-top:4px;">${active.size
+      ? `Scanning ${picked.toLocaleString()} of your ${tracked.toLocaleString()} companies, plus any you added yourself. The rest are skipped.`
+      : `Scanning all ${tracked.toLocaleString()} companies you track.`}</div>`;
 }
+function clearIndustries() {
+  localStorage.setItem('jf_industry_filter', '[]');
+  renderScanIndustryFilter();
+}
+window.clearIndustries = clearIndustries;
 
 window.toggleIndustry = toggleIndustry;
 
