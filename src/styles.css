@@ -526,7 +526,10 @@
   .job .job-co b { color: var(--text); font-weight: 600; }
   .jc-q { font-size: 12px; color: var(--muted); margin-left: 4px; cursor: help; }
   .jc-locnote { font-size: 13px; color: var(--good); margin-left: 8px; }
-  .jc-flag { font-size: 14px; color: var(--weak); margin-top: 6px; }
+  .jc-flag { font-size: 14px; color: var(--weak); margin: 0 0 16px; line-height: 1.6; }
+  .why:has(+ .jc-flag) { margin-bottom: 8px; }
+  .jc-flag b { font-weight: 700; }
+  .jc-age.old { color: var(--part); }
   .job .why { font-size: 15px; color: var(--sub); margin: 8px 0 0; max-width: 38em; line-height: 1.5; }
   .jc-side { text-align: right; }
   .job .sal { font-family: inherit; font-size: 16px; font-weight: 600; color: var(--text); white-space: nowrap; }
@@ -543,10 +546,13 @@
   .fit-v { font-weight: 700; }
   .fit-v small { color: var(--muted); font-weight: 400; font-size: 12px; }
   .fit-v.good { color: var(--good); } .fit-v.part { color: var(--part); } .fit-v.weak { color: var(--weak); }
-  .job .quick { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; margin-top: 4px; }
+  .job .quick { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
   .qb { justify-self: start; border: 1px solid var(--border2); background: var(--surface2); border-radius: 8px; padding: 5px 12px; cursor: pointer; color: var(--text); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; }
   .qb:hover, .qb.on { border-color: var(--good); color: var(--good); background: var(--good-bg); }
-  .qb.no { grid-column: span 2; }
+  .qb-open { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); text-decoration: none; }
+  .qb-open:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); opacity: .9; }
+  .qb.qb-more { background: none; border-color: transparent; color: var(--sub); font-weight: 600; }
+  .qb.qb-more:hover { background: var(--surface2); border-color: var(--border2); color: var(--text); }
   .qb.no:hover { border-color: var(--weak); color: var(--weak); background: var(--weak-bg); }
 
   .job .dismiss-reasons, .job .job-actions-more, .job .job-desc-expanded, .job .job-notes-wrap { grid-column: 2 / 4; }

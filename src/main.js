@@ -1514,6 +1514,19 @@ function loadScoreThreshold() {
 }
 
 // ── Block company from job card ──────────────────────────────────────────
+// The scorer sometimes writes about the candidate in the third person; the card is read by them.
+function _toYou(t) {
+  if (!t) return t;
+  const verb = v => ({ has: 'have', does: 'do', is: 'are', was: 'were', "hasn't": "haven't", "doesn't": "don't", "isn't": "aren't", "wasn't": "weren't" })[v.toLowerCase()]
+    || (/(?:ss|sh|ch|x|z|o)es$/i.test(v) || /[^aeiou]uses$/i.test(v) ? v.slice(0, -2) : /ies$/i.test(v) ? v.slice(0, -3) + 'y' : /[^su]s$/i.test(v) ? v.slice(0, -1) : v);
+  const cap = (src, out) => /^[A-Z]/.test(src) ? out[0].toUpperCase() + out.slice(1) : out;
+  return String(t)
+    .replace(/\b(he|she|the candidate)(\s+)(?:(also|still|already|never|only|clearly)\s+)?([a-z']+)\b/gi, (m, p, sp, adv, v) => cap(p, 'you') + sp + (adv ? adv + ' ' : '') + verb(v))
+    .replace(/\b(he's|she's)\b/gi, m => cap(m, "you're"))
+    .replace(/\b(his|her|the candidate's)\b/gi, m => cap(m, 'your'))
+    .replace(/\b(himself|herself)\b/gi, m => cap(m, 'yourself'))
+    .replace(/\b(him)\b/gi, m => cap(m, 'you'));
+}
 function _cleanCompany(c) {
   return String(c || '').replace(/\s+/g, ' ').trim()
     .replace(/\s*\((?:Ashby|SR|SmartRecruiters|Lever|Greenhouse|GH|Workable|Workday|Gem|Rippling|BambooHR|Pinpoint|iCIMS|Teamtailor|Recruitee)\)$/i, '')
@@ -2034,7 +2047,17 @@ let _scanRunning = false;
 let currentView = 'all';
 let currentJobs = [];
 let droppedJobs = [];
-let activeIndustryFilter = localStorage.getItem('jf_industry_filter') || 'all';
+// The list's industry chips and Settings > Industries (which companies get scanned) used to share
+// 'jf_industry_filter'; a scan pick like '["Gaming"]' then filtered the list to an industry named
+// '["Gaming"]' and showed nothing. The list now has its own key; untangle values saved the old way.
+(() => {
+  const v = localStorage.getItem('jf_industry_filter');
+  if (v != null && !v.trim().startsWith('[')) {
+    if (!localStorage.getItem('jf_view_industry')) localStorage.setItem('jf_view_industry', v);
+    localStorage.setItem('jf_industry_filter', '[]');
+  }
+})();
+let activeIndustryFilter = localStorage.getItem('jf_view_industry') || 'all';
 let activeSourceFilter = 'all';  // 'all' | 'ats' | 'web'
 let filterText = '';             // live text search across title + company
 let _resumeKwsCache = null;      // lazily loaded, reset when localStorage changes
@@ -2625,23 +2648,29 @@ function jobCard(j, minSal, idx, ctx) {
   const _t3 = (v, m) => { const p = m ? v / m : 0; return p >= 0.8 ? 'good' : p >= 0.55 ? 'part' : 'weak'; };
   const _scoreTier = score >= 75 ? 'good' : score >= 50 ? 'part' : 'weak';
   const _fitHtml = dims.map(d => `<div class="fit-item"><span class="fit-l">${d.short}</span><span class="fit-v ${_t3(d.val, d.max)}">${d.val}<small>/${d.max}</small></span></div>`).join('');
-  const _age = j.firstSeen ? (daysOld === 0 ? 'Today' : daysOld === 1 ? 'Yesterday' : daysOld + ' days ago') : '';
+  const _postedTs = j.posted_at ? new Date(j.posted_at).getTime() : NaN;
+  const _ageDays = !isNaN(_postedTs) ? Math.floor((Date.now() - _postedTs) / 86400000) : (j.firstSeen ? daysOld : null);
+  const _ageVerb = !isNaN(_postedTs) ? 'Posted' : 'Found';
+  const _age = _ageDays == null ? '' : `${_ageVerb} ${_ageDays <= 0 ? 'today' : _ageDays === 1 ? 'yesterday' : _ageDays + ' days ago'}`;
+  const _ageOld = _ageDays != null && _ageDays >= 30;
   const html = `<div class="job ${stateClasses}" id="job-${idx}" data-url="${escapeHtml(url)}" data-score="${score}">
     <div class="jc-score ${_scoreTier}" title="Overall fit: ${tierLabel}">${score}</div>
     <div class="jc-main">
-      <div class="job-title"><button class="jc-title-btn" onclick="toggleMoreActions(${idx})" id="more-btn-${idx}" title="Show actions">${j.title}</button>${isNew ? '<span class="new-badge">New</span>' : ''}${isStale ? `<span class="stale-badge" title="First seen ${daysOld} days ago, may have closed">${daysOld} days old</span>` : ''}</div>
+      <div class="job-title"><button class="jc-title-btn" onclick="toggleMoreActions(${idx})" id="more-btn-${idx}" title="Show actions">${j.title}</button>${isNew ? '<span class="new-badge">New</span>' : ''}</div>
       <div class="job-co"><b>${j.company}</b>, ${j.location}${j.location_unverified ? '<span title="Location from aggregator, may differ from actual posting" class="jc-q">(?)</span>' : ''}${j.loc_note ? '<span class="jc-locnote">' + j.loc_note + '</span>' : ''}</div>
-      ${j.score_flag && j.score_flag !== 'null' ? '<div class="jc-flag">' + j.score_flag + '</div>' : ''}
-      <div class="why">${j.why}</div>
+      <div class="why">${_toYou(j.why)}</div>
+      ${j.score_flag && j.score_flag !== 'null' ? '<div class="jc-flag"><b>Gap:</b> ' + _toYou(j.score_flag) + '</div>' : ''}
     </div>
     <div class="jc-side">
       ${sal ? `<div class="sal">${sal}</div>${belowMin ? '<div class="jc-below">Under your minimum</div>' : ''}` : `<div class="jc-nosal">Pay not listed</div><button class="jc-link" onclick="checkSalary(${idx}, '${escapeHtml(url)}')">Check posting</button><span id="sal-check-${idx}" class="jc-salcheck"></span>`}
-      ${_age ? `<div class="jc-age" title="${new Date(j.firstSeen).toLocaleDateString()}">${_age}</div>` : ''}
+      ${_age ? `<div class="jc-age${_ageOld ? ' old' : ''}" title="${!isNaN(_postedTs) ? 'Posted ' + new Date(_postedTs).toLocaleDateString() : 'First seen ' + new Date(j.firstSeen).toLocaleDateString()}${_ageOld ? ': older postings are more likely to be closed' : ''}">${_age}</div>` : ''}
     </div>
     <div class="fit">${_fitHtml}
       <div class="quick">
+        ${url && !isDeadUrl ? `<a href="${escapeHtml(url)}" class="qb qb-open" target="_blank" onclick="handlePostingClick(event, ${idx}, '${escapeHtml(url)}')">Open posting</a>` : ''}
         <button class="qb ${isFav ? 'on' : ''}" id="fav-${idx}" onclick="toggleFavBtn('${escapeHtml(url)}', ${idx})">${isFav ? 'Saved' : 'Save'}</button>
         <button class="qb no" id="dismiss-${idx}" onclick="toggleDismissReasons(${idx})">Not for me</button>
+        <button class="qb qb-more" id="more-toggle-${idx}" onclick="toggleMoreActions(${idx})" aria-expanded="false">More ▾</button>
       </div>
     </div>
     <div class="dismiss-reasons" id="dismiss-reasons-${idx}" style="display:none;">
@@ -2654,7 +2683,7 @@ function jobCard(j, minSal, idx, ctx) {
     </div>
     <div class="job-actions-more" id="more-actions-${idx}" style="display:none;">
       <div class="jc-actions">
-        ${link}
+        ${url && !isDeadUrl ? '' : link}
         <select class="status-select${jobStatus ? ' status-' + jobStatus : ''}" id="status-${idx}" onchange="changeStatus('${escapeHtml(url)}', ${idx}, this.value)">
           <option value=""${!jobStatus ? ' selected' : ''}>Track status</option>
           <option value="applied"${jobStatus === 'applied' ? ' selected' : ''}>Applied</option>
@@ -2704,6 +2733,8 @@ function toggleMoreActions(idx) {
   const open = div.style.display !== 'none';
   div.style.display = open ? 'none' : 'block';
   document.getElementById('job-' + idx)?.classList.toggle('expanded', !open);
+  const t = document.getElementById('more-toggle-' + idx);
+  if (t) { t.textContent = open ? 'More ▾' : 'Less ▴'; t.setAttribute('aria-expanded', String(!open)); }
 }
 
 function toggleReasonDiff(idx) {
@@ -2931,7 +2962,7 @@ function setView(view) {
 
 function setIndustryFilter(industry) {
   activeIndustryFilter = industry;
-  localStorage.setItem('jf_industry_filter', industry);
+  localStorage.setItem('jf_view_industry', industry);
   renderIndustryChips();
   applyView();
 }
@@ -4253,6 +4284,8 @@ SCORING GUIDE — use these anchors, judging against the PERFECT / STRONG / ADJA
 • 55–69: Relevant background applies but title, level or domain is a stretch
 • 30–54: Weak overlap — the candidate could do parts of it but it's not a natural fit
 • 0–29: Constraint violation or unrelated role
+
+Write "why" and "concern" to the candidate as "you" / "your" (never "he", "she", "they" or "the candidate").
 
 Score these ${n} job listings 0–100 for fit. Also write a 1-sentence "why" — a positive-framed sentence on the candidate's biggest strength/overlap for this specific role, even if the overall score is low.
 
