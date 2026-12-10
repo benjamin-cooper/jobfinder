@@ -329,6 +329,15 @@
         <label class="opt-muted" for="extraKwGood">Good (relevant, smaller boost)</label>
         <textarea id="extraKwGood" rows="2" style="width:100%;" onchange="saveExtraKeywords()"></textarea>
       </div>
+      <div class="config-subsection">
+        <div class="opt-row" style="margin-bottom:8px;">
+          <div class="config-subsection-label" style="flex:1;margin-bottom:0;">Titles you might be missing</div>
+          <button id="titleFinderBtn" onclick="findMissingTitles()" class="btn-util">Find titles I'm missing</button>
+        </div>
+        <div class="opt-muted">Each scan skips jobs whose titles don't match your role filter. Claude reads the titles your last scan skipped, compares them with your search profile, and suggests ones that fit under names you might not search for. Titles you tick are added to your role filter and to your profile's title lists. Uses your API key: a few cents a run.</div>
+        <div id="titleFinderResults" style="margin-top:10px;"></div>
+        <div id="addedTitlesList"></div>
+      </div>
     </div>
   </div>
 

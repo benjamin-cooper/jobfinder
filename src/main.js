@@ -212,7 +212,7 @@ function industryScoreByRank(rank) { return _IND_RANK_SCORES[Math.min(rank, _IND
 const ROLE_PRESETS = {
   'content-ops': {
     label: 'Content Ops / Data Quality',
-    kwRe: /trust.{1,5}safety|data.op(s|eration)|analyst.{0,40}\b(analytics|insights)\b|analytics.{1,5}insights|quality|curation|curator\b|content.op|llm|ai.eval|personali|recommendation|metadata|annotat|labeling|ontology|trust.and.safety|catalog|data.anal|product.anal|product.qual|program.manag|operations.manag|ops.manag|search.qual|relevance.anal|relevance.spec|relevance.eng|search.relev|taxonomy|knowledge.graph|editorial|content.integr|content.policy|integrity.anal|eval.spec|insights.manag|insights.{1,20}anal|consumer.insight|product.insight|market.insight|audience.insight|search.engine|information.arch|discovery.qual|feed.qual|ranking.qual|experimentation.anal|ab.test|ai.train|ai.quality|ai.govern|responsible.ai|knowledge.manag|content.review|data.ops|digital.op|curatorial|eval.lead|rlhf|moderat|playlist|data.govern|data.steward|evaluat|classif|red.team|fact.check|quality.assur|rights.manag|locali|transcri|ground.truth|benchmark|product.manag|content.lead|content.spec|content.coord|search.spec|knowledge.base|data.catalog|content.audit|content.strat|model.eval|safety.eval|ai.safety|data.observ|content.mod|semantic.search|rerank|vector.search|intent.classif|data.valid|content.anal|dataset.manag|music.metadata|music.data|audio.metadata|media.metadata|music.catalog|audio.catalog|media.catalog|corpus|content.discover|search.operations|data.tagging|nlp.anal|nlp.spec|nlp.qual|product.ops|signal.qual|feature.qual|ml.qual|ai.content|human.eval|human.feedback|label.qual|label.manag|data.enrichment|data.integr|data.hygiene|content.classif|asset.manag|digital.asset|content.perform|performance.anal|performance.strateg|content.impact|copyright.anal|rights.anal|royalt|\ba\s*&\s*r\b|\bjudge\b|rubric|inter.annotator/i,
+    kwRe: /safeguard|enforcement.{0,3}(anal|lead|spec)|model.policy|product.policy|\binsights?\b|(community|competitive|customer|market|narrative|client).intelligence|measurement.(succ|sci|anal)|\bai.{0,3}(programs?|operations?|ops|automation|analyst)\b|automation.anal|product.op(s|eration)|trust.{1,5}safety|data.op(s|eration)|analyst.{0,40}\b(analytics|insights)\b|analytics.{1,5}insights|quality|curation|curator\b|content.op|llm|ai.eval|personali|recommendation|metadata|annotat|labeling|ontology|trust.and.safety|catalog|data.anal|product.anal|product.qual|program.manag|operations.manag|ops.manag|search.qual|relevance.anal|relevance.spec|relevance.eng|search.relev|taxonomy|knowledge.graph|editorial|content.integr|content.policy|integrity.anal|eval.spec|insights.manag|insights.{1,20}anal|consumer.insight|product.insight|market.insight|audience.insight|search.engine|information.arch|discovery.qual|feed.qual|ranking.qual|experimentation.anal|ab.test|ai.train|ai.quality|ai.govern|responsible.ai|knowledge.manag|content.review|data.ops|digital.op|curatorial|eval.lead|rlhf|moderat|playlist|data.govern|data.steward|evaluat|classif|red.team|fact.check|quality.assur|rights.manag|locali|transcri|ground.truth|benchmark|product.manag|content.lead|content.spec|content.coord|search.spec|knowledge.base|data.catalog|content.audit|content.strat|model.eval|safety.eval|ai.safety|data.observ|content.mod|semantic.search|rerank|vector.search|intent.classif|data.valid|content.anal|dataset.manag|music.metadata|music.data|audio.metadata|media.metadata|music.catalog|audio.catalog|media.catalog|corpus|content.discover|search.operations|data.tagging|nlp.anal|nlp.spec|nlp.qual|product.ops|signal.qual|feature.qual|ml.qual|ai.content|human.eval|human.feedback|label.qual|label.manag|data.enrichment|data.integr|data.hygiene|content.classif|asset.manag|digital.asset|content.perform|performance.anal|performance.strateg|content.impact|copyright.anal|rights.anal|royalt|\ba\s*&\s*r\b|\bjudge\b|rubric|inter.annotator/i,
   },
   'editorial': {
     label: 'Editorial / Writing',
@@ -220,7 +220,7 @@ const ROLE_PRESETS = {
   },
   'data-science': {
     label: 'Data Science / Analytics',
-    kwRe: /analyst.{0,40}\b(analytics|insights)\b|analytics.{1,5}insights|data.op(s|eration)|data.sci|data.anal|business.anal|product.anal|analytics.eng|bi.anal|intelligence.anal|insights.{1,20}anal|consumer.insight|market.insight|audience.insight|growth.anal|revenue.anal|financial.anal|ops.anal|customer.anal|experimentation.anal|ab.test|a\/b.test|statistical.anal|quant.anal|data.visual|analytics.manag|analytics.lead|head.of.data|data.manag|data.strateg|predictive.anal|behavioral.anal|performance.anal|measurement.anal|attribution.anal|research.anal|quantitative.res|risk.anal|fraud.anal|data.sci.manag|analytics.dir|data.platform.anal|data.report|reporting.anal|kpi|dashboard|sql.anal|python.anal|ml.anal|machine.learn.anal|data.model|feature.engineer/i,
+    kwRe: /safeguard|enforcement.{0,3}(anal|lead|spec)|model.policy|product.policy|\binsights?\b|(community|competitive|customer|market|narrative|client).intelligence|measurement.(succ|sci|anal)|\bai.{0,3}(programs?|operations?|ops|automation|analyst)\b|automation.anal|product.op(s|eration)|analyst.{0,40}\b(analytics|insights)\b|analytics.{1,5}insights|data.op(s|eration)|data.sci|data.anal|business.anal|product.anal|analytics.eng|bi.anal|intelligence.anal|insights.{1,20}anal|consumer.insight|market.insight|audience.insight|growth.anal|revenue.anal|financial.anal|ops.anal|customer.anal|experimentation.anal|ab.test|a\/b.test|statistical.anal|quant.anal|data.visual|analytics.manag|analytics.lead|head.of.data|data.manag|data.strateg|predictive.anal|behavioral.anal|performance.anal|measurement.anal|attribution.anal|research.anal|quantitative.res|risk.anal|fraud.anal|data.sci.manag|analytics.dir|data.platform.anal|data.report|reporting.anal|kpi|dashboard|sql.anal|python.anal|ml.anal|machine.learn.anal|data.model|feature.engineer/i,
   },
   'product': {
     label: 'Product Management',
@@ -263,11 +263,224 @@ function getActiveRolePresets() {
 
 function getActiveRolePreset() {
   const keys = getActiveRolePresets();
-  if (keys.length === 1) return { key: keys[0], ...ROLE_PRESETS[keys[0]] };
-  // Union all selected kwRe sources into one pattern
-  const combined = keys.map(k => (ROLE_PRESETS[k]?.kwRe || ROLE_PRESETS['content-ops'].kwRe).source).join('|');
-  return { key: keys.join('+'), kwRe: new RegExp(combined, 'i') };
+  let base;
+  if (keys.length === 1) base = { key: keys[0], ...ROLE_PRESETS[keys[0]] };
+  else {
+    // Union all selected kwRe sources into one pattern
+    const combined = keys.map(k => (ROLE_PRESETS[k]?.kwRe || ROLE_PRESETS['content-ops'].kwRe).source).join('|');
+    base = { key: keys.join('+'), kwRe: new RegExp(combined, 'i') };
+  }
+  // Titles added from "Find titles I'm missing" widen the filter whichever presets are on.
+  const a = getAddedTitles(), extra = _titleListRe([...a.strong, ...a.good]);
+  return extra ? { ...base, kwRe: new RegExp((base.kwRe || /./).source + '|' + extra.source, 'i') } : base;
 }
+
+// ── Titles you might be missing ─────────────────────────────────────────────
+// Each scan counts the titles the role filter turned away; on request Claude reads the most
+// common ones against the search profile and suggests groups to add. Nothing is added unticked.
+let _addedRaw = null, _addedCache = null, _addedRe = {};
+function getAddedTitles() {
+  const raw = localStorage.getItem('jf_added_titles');
+  if (raw === _addedRaw && _addedCache) return { strong: [..._addedCache.strong], good: [..._addedCache.good] };
+  let a = null; try { a = JSON.parse(raw || 'null'); } catch {}
+  _addedRaw = raw; _addedRe = {};
+  _addedCache = (a && Array.isArray(a.strong) && Array.isArray(a.good)) ? a : { strong: [], good: [] };
+  return { strong: [..._addedCache.strong], good: [..._addedCache.good] };
+}
+// Scoring runs per job, so the regexes are built once per change.
+const _addedTitleRe = kind => { getAddedTitles(); return kind in _addedRe ? _addedRe[kind] : (_addedRe[kind] = _titleListRe(_addedCache[kind])); };
+const _escH = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const _normSkipTitle = t => t.replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/\s+[|–—]\s+.*$/, '')
+  .replace(/\b(senior|sr\.?|junior|jr\.?|staff|principal|lead|associate|entry.level|i{1,3}|iv|[0-9]+)\b/gi, ' ')
+  .replace(/[^\p{L}0-9&/,' -]/gu, ' ').replace(/\s+/g, ' ').replace(/^[\s,-]+|[\s,-]+$/g, '').toLowerCase();
+let _skipped = null;
+function _skipRecorder(re, excludeRe) {
+  _skipped = new Map();
+  return { source: re.source, flags: re.flags, test(str) {
+    const ok = re.test(str);
+    if (!ok && typeof str === 'string' && str.length < 120 && !(excludeRe && excludeRe.test(str))) {
+      const k = _normSkipTitle(str); if (k.length >= 4) _skipped.set(k, (_skipped.get(k) || 0) + 1);
+    }
+    return ok;
+  } };
+}
+function _saveSkippedTitles() {
+  if (!_skipped || _skipped.size < 50) { _skipped = null; return; }
+  const titles = [..._skipped.entries()].sort((a, b) => b[1] - a[1]);
+  // Usually ~13k titles (~500 KB); keep fewer if the browser's storage is nearly full.
+  for (const cap of [20000, 6000, 2000]) {
+    try { localStorage.setItem('jf_skipped_titles', JSON.stringify({ at: Date.now(), titles: titles.slice(0, cap) })); break; } catch {}
+  }
+  _skipped = null;
+}
+const _GENERIC_PHRASE = /^(analyst|manager|specialist|lead|operations|ops|associate|coordinator|strategist|consultant|partner|director|program|product|data|ai|research|researcher)$/i;
+let _titleSuggestions = [];
+
+// Edits one labelled title list in the profile ("STRONG titles: a, b."), whether it sits on its own
+// line or inline with the other labels; getProfileTitles reads the same segments.
+function _profileTitleLine(summary, label, phrases, add) {
+  const m = new RegExp('\\b' + label + '\\b[^:\\n.]*:[ \\t]*').exec(summary);
+  if (!m) return add ? summary.replace(/\s*$/, '') + '\n' + label + ' titles: ' + phrases.join(', ') + '.' : summary;
+  const start = m.index + m[0].length, rest = summary.slice(start);
+  let stop = rest.search(/\b(?:PERFECT|STRONG|ADJACENT|Non-fits?|NOT a fit|Skills?)\b|\.\s+(?=[A-Z])|\.?[ \t]*\n|\.?\s*$/);
+  if (stop < 0) stop = rest.length;
+  const body = rest.slice(0, stop).trimEnd(), tail = rest.slice(body.length);
+  let items = body.split(',').map(x => x.trim()).filter(Boolean);
+  const low = new Set(items.map(x => x.toLowerCase()));
+  if (add) items = [...items, ...phrases.filter(p => !low.has(p.toLowerCase()))];
+  else { const drop = new Set(phrases.map(p => p.toLowerCase())); items = items.filter(x => !drop.has(x.toLowerCase())); }
+  return summary.slice(0, start) + items.join(', ') + tail;
+}
+function _updateProfileTitles(strong, good, add) {
+  let s = localStorage.getItem('jf_profile_summary') || '';
+  if (!s) return;
+  if (strong.length) s = _profileTitleLine(s, 'STRONG', strong, add);
+  if (good.length) s = _profileTitleLine(s, 'ADJACENT', good, add);
+  localStorage.setItem('jf_profile_summary', s);
+  try { _saveProfileResumeHash(); } catch {}
+  const ed = document.getElementById('profileSummaryEdit'); if (ed) ed.value = s;
+  try { applyProfileToUI(s); } catch {}
+}
+
+function renderAddedTitles() {
+  const el = document.getElementById('addedTitlesList'); if (!el) return;
+  const a = getAddedTitles();
+  const chip = (p, kind) => `<span class="added-title">${_escH(p)}<button title="Remove" aria-label="Remove ${_escH(p)}" onclick="removeAddedTitle('${kind}', ${_escH(JSON.stringify(p))})">×</button></span>`;
+  const all = [...a.strong.map(p => chip(p, 'strong')), ...a.good.map(p => chip(p, 'good'))];
+  el.innerHTML = all.length ? '<div class="opt-muted" style="margin:10px 0 6px;">Added so far:</div>' + all.join(' ') : '';
+}
+function removeAddedTitle(kind, phrase) {
+  const a = getAddedTitles();
+  a[kind] = a[kind].filter(p => p !== phrase);
+  localStorage.setItem('jf_added_titles', JSON.stringify(a));
+  _updateProfileTitles(kind === 'strong' ? [phrase] : [], kind === 'good' ? [phrase] : [], false);
+  renderAddedTitles(); _rescoreAll();
+}
+
+async function findMissingTitles() {
+  const out = document.getElementById('titleFinderResults');
+  const btn = document.getElementById('titleFinderBtn');
+  let stored = null;
+  try { stored = JSON.parse(localStorage.getItem('jf_skipped_titles') || 'null'); } catch {}
+  if (!stored || !stored.titles?.length) { out.innerHTML = '<span class="opt-muted">Run a scan first. The suggestions come from the job titles your last scan skipped.</span>'; return; }
+  if (!getKey() && !getProxyUrl()) { out.innerHTML = '<span class="opt-muted">Add your Anthropic API key in Settings first.</span>'; return; }
+  const profile = (localStorage.getItem('jf_profile_summary') || '').trim() || (document.getElementById('resume')?.value || '').trim().slice(0, 4000);
+  if (!profile) { out.innerHTML = '<span class="opt-muted">Add your resume first, so Claude knows what fits you.</span>'; return; }
+  // Drop anything the filter would now keep (titles added since that scan).
+  const kw = getActiveRolePreset().kwRe;
+  const pool = stored.titles.filter(([t]) => !kw.test(t));
+  // Every skipped title is read, in parts of ~2,500 (a profile's own words miss too many good
+  // titles to pre-rank locally), then one short request merges the parts' suggestions.
+  const PART = 2500, parts = [];
+  for (let i = 0; i < pool.length; i += PART) parts.push(pool.slice(i, i + PART));
+  btn.disabled = true; btn.textContent = 'Asking Claude…';
+  const status = msg => { out.innerHTML = '<span class="opt-muted">' + msg + '</span>'; };
+  status('Reading ' + pool.length.toLocaleString() + ' skipped titles against your profile' + (parts.length > 1 ? ', in ' + parts.length + ' parts' : '') + '…');
+  const JSON_SHAPE = '{"groups":[{"name":"","why":"","fit":"strong","phrases":[""]}]}';
+  const RULES = `For each group give:
+- "name": a short plain name for the kind of work
+- "why": one sentence on why it fits this person, citing their profile
+- "fit": "strong" if it's close to their core work, "maybe" if it's a reasonable stretch
+- "phrases": 2 to 6 lowercase title phrases that catch these jobs. Each phrase must appear word for word inside at least one listed title, and be specific enough not to catch unrelated jobs: never a lone generic word like "analyst", "manager", "operations" or "specialist".
+
+Leave out anything the profile lists as not a fit, roles clearly too junior or too senior for them, and work that needs skills the profile doesn't show. Fewer good groups beat many weak ones; return an empty list if nothing fits.`;
+  const ask = async (prompt, maxTokens) => {
+    const res = await anthroFetch({ model: HAIKU_DEFAULT, max_tokens: maxTokens, messages: [{ role: 'user', content: prompt }] });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error?.message || ('HTTP ' + res.status));
+    const m = _respText(data).match(/\{[\s\S]*\}/);
+    if (!m) throw new Error('Claude did not return a list');
+    return JSON.parse(m[0]).groups || [];
+  };
+  try {
+    let done = 0, failed = 0, lastErr = null, groups = [];
+    const queue = parts.map((p, i) => [p, i]);
+    const worker = async () => {
+      while (queue.length) {
+        const [part, i] = queue.shift();
+        const prompt = `A job seeker's search tool skipped the job titles below because they didn't match the seeker's role filter. Find the ones that are realistic fits for this person under names the filter doesn't know.${parts.length > 1 ? ' (This is part ' + (i + 1) + ' of ' + parts.length + ' of the list.)' : ''}
+
+SEARCH PROFILE:
+${profile}
+
+SKIPPED TITLES (most common first, with how many openings had that title):
+${part.map(([t, n]) => n > 1 ? t + ' (' + n + ')' : t).join('\n')}
+
+Group the fitting titles into up to 6 groups of related work. ${RULES}
+
+Reply with only JSON: ${JSON_SHAPE}`;
+        try { groups.push(...await ask(prompt, 3000)); } catch (e) { failed++; lastErr = e; }
+        done++;
+        if (parts.length > 1) status('Read ' + done + ' of ' + parts.length + ' parts…');
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(3, parts.length) }, worker));
+    if (failed === parts.length) throw lastErr;
+    if (parts.length > 1 && groups.length > 1) {
+      status('Combining suggestions…');
+      const prompt = `These are suggested groups of job titles for a job seeker, found by reading parts of one long list separately, so some overlap. Merge groups that describe the same kind of work, keeping every phrase from the merged groups exactly as written. Return at most 10 groups, best fits first, dropping any that don't fit this profile.
+
+SEARCH PROFILE:
+${profile}
+
+GROUPS:
+${JSON.stringify(groups.map(g => ({ name: g.name, why: g.why, fit: g.fit, phrases: g.phrases })))}
+
+${RULES}
+
+Reply with only JSON: ${JSON_SHAPE}`;
+      try { groups = await ask(prompt, 4000); } catch { /* fall back to the unmerged groups */ }
+    }
+    if (failed) logLine(failed + ' of ' + parts.length + ' parts of the title check failed: ' + (lastErr?.message || ''), 'warn');
+    // Keep only phrases that really catch skipped titles, and count what each group would add.
+    const added = getAddedTitles(), have = new Set([...added.strong, ...added.good]);
+    _titleSuggestions = groups.map(g => {
+      // No commas: the profile's title lists are comma-separated, and a space still matches 'Analyst, Retention'.
+      const phrases = [...new Set((g.phrases || []).map(p => String(p).toLowerCase().replace(/[,;]/g, ' ').replace(/\s+/g, ' ').trim()))]
+        .filter(p => p.length >= 4 && !_GENERIC_PHRASE.test(p) && !have.has(p))
+        .filter(p => { const re = _titleListRe([p]); return pool.some(([t]) => re.test(t)); });
+      const re = phrases.length ? _titleListRe(phrases) : null;
+      const hits = re ? pool.filter(([t]) => re.test(t)) : [];
+      return { name: String(g.name || 'Other titles'), why: String(g.why || ''), fit: g.fit === 'strong' ? 'strong' : 'maybe', phrases, openings: hits.reduce((n, [, c]) => n + c, 0), examples: hits.slice(0, 4).map(([t]) => t) };
+    }).filter(g => g.phrases.length && g.openings);
+    renderTitleSuggestions(stored.at);
+  } catch (e) {
+    out.innerHTML = `<span class="err">Couldn't get suggestions: ${_escH(e.message)}</span>`;
+  } finally {
+    btn.disabled = false; btn.textContent = 'Find titles I\'m missing';
+  }
+}
+function renderTitleSuggestions(at) {
+  const out = document.getElementById('titleFinderResults');
+  if (!_titleSuggestions.length) { out.innerHTML = '<span class="opt-muted">Nothing new that fits. Your role filter already covers the titles in your last scan.</span>'; return; }
+  const when = at ? new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+  out.innerHTML = _titleSuggestions.map((g, i) => `
+    <label class="title-sugg">
+      <input type="checkbox" data-i="${i}" ${g.fit === 'strong' ? 'checked' : ''}>
+      <span>
+        <span class="title-sugg-name">${_escH(g.name)}</span> <span class="opt-muted">${g.fit === 'strong' ? 'Strong fit' : 'Maybe'} · ${g.openings} opening${g.openings === 1 ? '' : 's'}${when ? ' in your ' + when + ' scan' : ''}</span>
+        <span class="title-sugg-why">${_escH(g.why)}</span>
+        <span class="opt-muted">For example: ${g.examples.map(_escH).join('; ')}</span>
+        <span class="opt-muted">Adds: ${g.phrases.map(_escH).join(', ')}</span>
+      </span>
+    </label>`).join('') + '<button class="btn-util" style="margin-top:8px;" onclick="addSuggestedTitles()">Add selected titles</button>';
+}
+function addSuggestedTitles() {
+  const picked = [...document.querySelectorAll('#titleFinderResults input[type=checkbox]:checked')].map(c => _titleSuggestions[+c.dataset.i]).filter(Boolean);
+  if (!picked.length) return;
+  const a = getAddedTitles();
+  const strong = picked.filter(g => g.fit === 'strong').flatMap(g => g.phrases);
+  const good = picked.filter(g => g.fit !== 'strong').flatMap(g => g.phrases);
+  a.strong = [...new Set([...a.strong, ...strong])]; a.good = [...new Set([...a.good, ...good])];
+  localStorage.setItem('jf_added_titles', JSON.stringify(a));
+  _updateProfileTitles(strong, good, true);
+  _titleSuggestions = [];
+  document.getElementById('titleFinderResults').innerHTML = `<span class="opt-muted">Added ${strong.length + good.length} title${strong.length + good.length === 1 ? '' : 's'} to your role filter and search profile. Your next scan picks them up.</span>`;
+  renderAddedTitles(); _rescoreAll();
+}
+window.findMissingTitles = findMissingTitles;
+window.addSuggestedTitles = addSuggestedTitles;
+window.removeAddedTitle = removeAddedTitle;
 
 function setRolePreset(key) {
   const current = new Set(getActiveRolePresets());
@@ -4208,7 +4421,9 @@ function normalizeJobScore(j, minSal) {
   if (TUNED) {
   if (isBareEngineerTitle) score_role = 3;
   else if (/quality.anal|product.qual|content.qual|data.qual|llm.eval|ai.eval|rlhf.eval|curation.anal|curation.spec|search.qual|relevance.anal|editorial.qual|personali.anal|recommendation.anal|discovery.qual|feed.qual|ranking.qual|ai.quality|evaluat.spec|fact.check|insights.{1,20}anal|consumer.insight|product.insight|market.insight|audience.insight|anal.{0,8}(quality|curation|content|data)|quality.{0,8}spec/.test(t)) score_role = 24;
-  else if (/content.op|ops.manag|personali|recommendation|metadata|annotation|labeling|taxonomy|knowledge.graph|content.integr|content.policy|catalog.qual|trust.and.safety|integrity.anal|information.arch|insights.manag|ai.train|ai.govern|responsible.ai|knowledge.manag|content.review|annotation.lead|eval.spec|data.ops.anal|rlhf|evaluat|data.govern|data.steward|moderat|classif|red.team|ground.truth|benchmark.anal|\bcurator\b|content.manag.{0,6}(qual|integr|ops)|data.{0,6}steward/.test(t)) score_role = 18;
+  else if (/safeguard|enforcement.{0,3}(anal|lead|spec)|model.policy|product.policy|\binsights?\b|(community|competitive|customer|market|narrative|client).intelligence|measurement.(succ|sci|anal)|\bai.{0,3}(programs?|operations?|ops|automation|analyst)\b|automation.anal|product.op(s|eration)|content.op|ops.manag|personali|recommendation|metadata|annotation|labeling|taxonomy|knowledge.graph|content.integr|content.policy|catalog.qual|trust.and.safety|integrity.anal|information.arch|insights.manag|ai.train|ai.govern|responsible.ai|knowledge.manag|content.review|annotation.lead|eval.spec|data.ops.anal|rlhf|evaluat|data.govern|data.steward|moderat|classif|red.team|ground.truth|benchmark.anal|\bcurator\b|content.manag.{0,6}(qual|integr|ops)|data.{0,6}steward/.test(t)) score_role = 18;
+  else if (_addedTitleRe('strong')?.test(t)) score_role = 18;
+  else if (_addedTitleRe('good')?.test(t)) score_role = 14;
   // Plain "Data Analyst" / "Analytics Analyst" — one of the candidate's own PERFECT-fit titles
   // (per their search profile), but didn't match any branch above since none of those require
   // the bare word "analyst" without a quality/curation/personalization qualifier attached. Was
@@ -5294,7 +5509,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
   // ── Direct ATS fetch (Greenhouse, Lever, Remotive) ──────────────────────
   const atsFetch = async () => {
     // Role preset drives keyword matching — user-configurable in Profile & Resume config
-    const { key: _presetKey, kwRe } = getActiveRolePreset();
+    const { key: _presetKey, kwRe: _kwRe0 } = getActiveRolePreset();
     // excludeRe: hard drops at the ATS keyword-filter stage (before Haiku scoring).
     // Keep this conservative — it's better to over-include and let Haiku score low than to
     // silently drop a real match. Only exclude roles that are unambiguously wrong:
@@ -5313,6 +5528,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
     // \b(staff|senior|principal|sr\.?|lead|associate)\s+engineer\b below catches that reversed
     // form directly regardless of what domain word follows the title.
     const excludeRe = TUNED ? /software.eng|machine.learn.eng|ml.eng|data.eng|backend|frontend|full.?stack|platform.eng|infrastructure|devops|site.reliab|research.sci|applied.sci|research.eng|ux.res|user.res|architect|swe\b|sde\b|mle\b|part.?time|\bpt\b.{0,6}(role|job|position)|\(part|\bqa\b.{0,10}eng|test.{0,6}eng|automation.eng|systems.eng|reliability.eng|(?:recommendation|search|ranking).{0,10}eng|eng.{0,15}(?:recommendation|search|ranking)|\b(staff|senior|principal|sr\.?|lead|associate)\s+engineer\b(?!.{0,20}quality)|\bsdet\b|(?:product|software|hardware|platform|mobile|web|game|security|network|cloud|performance|load|release|field)\s+quality\s+eng|machine[\s-]?learning\s+manager|data[\s-]?science\s+manager|applied[\s-]?science\s+manager|\bml\s+manager\b|\bengineering\s+manager\b|\bvp\b|vice.president|\bdefense\b|\bhomeland\b|\bpublic[\s-]sector\b|\bgovernment\b|\bfederal\s+(agency|contractor|government)\b|\bclearance\b|\bdod\b|\bclinical\b|\bmedical\s+(record|cod|billing|terminol)|\behr\b|\bemr\b|\bpharmaco|\bintern(?:ship)?\b|supplier\s+quality|manufactur|\bmechanical\b|\belectrical\s+eng|\bsilicon\b|\basic\b|\bwafer|semiconductor|\bpcb\b|firmware|embedded\s+(software|systems|linux|firmware|eng)|\brtl\b|\banalog\b|\boptical\b|\bthermal\b|supply\s+chain|procurement|\bwarehouse|\blogistics\b|\bfacilities\b|financial\s+analyst|revenue\s+analyst|sales\s+(compensation|operations|enablement)|executive\s+assistant|\bpayroll\b|\baccountant\b|(call|contact)\s+cent(er|re)|people\s+(operations|partner|business\s+partner|ops)|human\s+resources|\bhr\b|talent\s+(acquisition|partner|management)|\brecruit(er|ing|ment)\b/i : buildExcludeRe();
+    const kwRe = _skipRecorder(_kwRe0, excludeRe); // counts skipped titles for "Find titles I'm missing"
     const nowLabel = new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 
     // Location filter — shared across all ATS fetchers (_LOC_UKEU imported from location-data.js)
@@ -6665,7 +6881,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
       const isBareEngineerTitle = _isBareEngineerTitle(t);
       if (isBareEngineerTitle) { score_role = 3; }
       else if (/quality.anal|product.qual|content.qual|data.qual|llm.eval|ai.eval|rlhf.eval|curation.anal|curation.spec|search.qual|relevance.anal|editorial.qual|personali.anal|recommendation.anal|discovery.qual|feed.qual|ranking.qual|ai.quality|evaluat.spec|fact.check|insights.{1,20}anal|consumer.insight|product.insight|market.insight|audience.insight|anal.{0,8}(quality|curation|content|data)|quality.{0,8}spec/.test(t)) { score_role = 24; }
-      else if (/content.op|ops.manag|personali|recommendation|metadata|annotation|labeling|taxonomy|knowledge.graph|content.integr|content.policy|catalog.qual|trust.and.safety|integrity.anal|information.arch|insights.manag|ai.train|ai.govern|responsible.ai|knowledge.manag|content.review|annotation.lead|eval.spec|data.ops.anal|rlhf|evaluat|data.govern|data.steward|moderat|classif|red.team|ground.truth|benchmark.anal|\bcurator\b|content.manag.{0,6}(qual|integr|ops)|data.{0,6}steward/.test(t)) { score_role = 18; }
+      else if (/safeguard|enforcement.{0,3}(anal|lead|spec)|model.policy|product.policy|\binsights?\b|(community|competitive|customer|market|narrative|client).intelligence|measurement.(succ|sci|anal)|\bai.{0,3}(programs?|operations?|ops|automation|analyst)\b|automation.anal|product.op(s|eration)|content.op|ops.manag|personali|recommendation|metadata|annotation|labeling|taxonomy|knowledge.graph|content.integr|content.policy|catalog.qual|trust.and.safety|integrity.anal|information.arch|insights.manag|ai.train|ai.govern|responsible.ai|knowledge.manag|content.review|annotation.lead|eval.spec|data.ops.anal|rlhf|evaluat|data.govern|data.steward|moderat|classif|red.team|ground.truth|benchmark.anal|\bcurator\b|content.manag.{0,6}(qual|integr|ops)|data.{0,6}steward/.test(t)) { score_role = 18; }
       else if (/\bdata\s+analyst\b|\banalytics\s+analyst\b|\bsenior\s+data\s+analyst\b|\bproduct\s+performance\s+analyst\b/.test(t)) { score_role = 20; }
       else if (/curatorial|editorial.manag|digital.content.manag|content.strat|operations.spec|data.ops|rights.manag|playlist|locali.qual|transcri.qual|content.coord|content.spec/.test(t)) { score_role = 14; }
       else if (/quality.{0,10}(program|ops|operations|initiative|lead)|eval.{0,6}(program|lead|manag)/.test(t)) { score_role = 14; }
@@ -7396,6 +7612,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
     abortController = null;
     _scanRunning = false;
     if (atsOnly) localStorage.setItem('jf_last_ats_scan', Date.now());
+    _saveSkippedTitles();
     _scanBtnsIdle();
     document.getElementById('stopBtn').style.display = 'none';
   }
@@ -7535,6 +7752,7 @@ loadEmpTypes();
 loadRegion();
 loadIndustryPriorities();
 renderExtraKeywords();
+renderAddedTitles();
 renderFilterChips();
 renderSavedSlugs();
 try { const _ds = JSON.parse(localStorage.getItem('jf_dead_slugs')||'{}'); const n = (_ds.gh?.length||0)+(_ds.lever?.length||0)+(_ds.ashby?.length||0)+(_ds.workday?.length||0)+GENERIC_ATS.reduce((t,a)=>t+(_ds[a.key]?.length||0),0); const el = document.getElementById('badSlugCount'); if (el && n > 0) el.textContent = `(${n} slugs cached as dead, skipped next scan)`; } catch {}
