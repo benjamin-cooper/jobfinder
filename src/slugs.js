@@ -24,6 +24,7 @@ export let ghSlugs = [
   ['IXL Learning','ixllearning','EdTech & Language Learning'],['Clever','clever','EdTech & Language Learning'],['Seesaw','seesaw','EdTech & Language Learning'],['Degreed','degreed','EdTech & Language Learning'],['DataCamp','datacamp','EdTech & Language Learning'],['Springboard','springboard','EdTech & Language Learning'],['Epic Kids','epickids','EdTech & Language Learning'],['Wonderschool','wonderschool','EdTech & Language Learning'],['Otter.ai','otterai','AI / ML'],['AssemblyAI','assemblyai','AI / ML'],['WellSaid Labs','wellsaidlabs','AI / ML'],['Speechify','speechify','AI / ML'],['Spotter','spotter','Social & Creator Economy'],['Clover Health','cloverhealth'],['Coalition','coalition'],['Pie Insurance','pieinsurance'],['Healthie','healthie'],['Insurify','insurify'],['EverQuote','everquote'],['Federato','federato'],['Kettle','kettle'],['Counterpart','counterpart'],['Resilience','resilience'],['Arize AI','arizeai','AI / ML'],['Imbue','imbue','AI / ML'],['Lovable','lovable','AI / ML'],['Turing','turing','AI / ML'],['Smartling','smartling','AI / ML'],['Typeface','typeface','AI / ML'],['Lokalise','lokalise','AI / ML'],['Tenstorrent','tenstorrent','AI / ML'],['HumanSignal','humansignal','AI / ML'],['Cloudflare','cloudflare'],['Fastly','fastly'],['GitLab','gitlab'],['Remotasks','remotasks','AI / ML'],['Netlify','netlify'],['New Relic','newrelic'],['PagerDuty','pagerduty'],['Sumo Logic','sumologic'],['OneTrust','onetrust'],['Ketch','ketch'],['Honeycomb','honeycomb'],['Grafana Labs','grafanalabs'],['Osano','osano'],['BigID','bigid'],['Salesloft','salesloft'],['ZoomInfo','zoominfo'],['6sense','6sense'],['GoDaddy','godaddy'],['Customer.io','customerio'],['Attentive','attentive'],['Postscript','postscript'],['MyFitnessPal','myfitnesspal'],['Oura','oura'],['Trustpilot','trustpilot'],['Yotpo','yotpo'],
   // Found via jf_pool historical URL audit — "Senior or Lead Data Analyst, Product Analytics"
   ['ShopMy','shopmy'],
+  ['Fever','feverup'],  // Added 2026-12-10: moved off Personio to Greenhouse (EU board), identity-checked
   // Klaviyo: personalization/marketing platform, surfaced 10x via AI search historically despite
   // 0 current title-keyword matches — same "real but currently quiet" case as TELUS Digital above.
   ['Klaviyo','klaviyo'],
@@ -283,6 +284,8 @@ export let levSlugs = [
   ];
 
 export let ashbySlugs = [
+  // Added 2026-12-10: moved off Greenhouse/Lever to Ashby (dead-board audit), identity-checked
+  ['Apollo.io','apollo','B2B Data & Identity'],['Cribl','cribl'],['Playlist (ClassPass, Mindbody)','classpass','Health & Wellness Tech'],['GetYourGuide','getyourguide'],['Secureframe','secureframe'],
   // Added 2026-11-19 (coverage sweep: AI eval/data, analytics tools, market research, sports tech) - identity-verified from job titles
   ['Arthur AI','arthur-ai','AI / ML'],['Hex','hex','Data & Analytics'],['Hightouch','hightouch','Data & Analytics'],['Cint','cint','Market Research'],['Ladder','ladder','Sports'],
   ['Voodoo','voodoo','Gaming'],  // Moved off BambooHR (empty there), found on Ashby 2026-11-07
@@ -508,7 +511,7 @@ export let teamtailorSlugs = [
   // Added 2026-10: gaming sweep (live boards, identity-verified; added even without matching roles today)
   ['Paradox Interactive','paradox-interactive','Gaming'],['Hadean','hadean','Gaming'],['Team Liquid','teamliquid','Gaming'],
   // Added 2026-10: education / music & audio / insurance / AI / tech sweep (live boards, full-name slug matches; added even without matching roles today)
-  ['Busuu','busuu','EdTech & Language Learning'],['Lingokids','lingokids','EdTech & Language Learning'],['Podimo','podimo','Music'],['Endel','endel','Music'],['Kili Technology','kilitechnology','AI / ML'],['Colossyan','colossyan','AI / ML'],
+  ['Busuu','busuu','EdTech & Language Learning'],['Lingokids','lingokids','EdTech & Language Learning'],['Podimo','podimo','Music'],['Endel','endel','Music'],['Kili Technology','kilitechnology','AI / ML'],
   // Added 2026-10: audio/creative/design + T&S gap audit (live boards confirmed; added even without matching roles today)
   ['Roland','roland','Music'],['Soundtrap','soundtrap','Music'],
   ['Deezer','deezer','Music'], // Paris-based; requested explicitly — most roles are on-site France, so few will pass the location filter
@@ -520,7 +523,7 @@ export let eightfoldSlugs = [
 // iCIMS portals — slug is the portal host (see /proxy/icims in server.js)
 export let icimsSlugs = [
   // Added 2026-10: discovered by probing career-site hosts for this session's company lists (identity-checked)
-  ['Taylor Guitars','careers-taylorguitars.icims.com','Music'],['PowerSchool','careers-powerschool.icims.com','EdTech & Language Learning'],['Applied Systems','careers-appliedsystems.icims.com'],['Audacy','careers-audacy.icims.com','Music'],['Liberty Mutual','careers-libertymutual.icims.com'],['Salem Media','careers-salemmedia.icims.com','Music'],['D\'Addario','careers-daddario.icims.com','Music'],['NYU','careers-nyu.icims.com'],['USTA','careers-usta.icims.com','Sports'],['Harvard','careers-harvard.icims.com'],['RWS','careers-rws.icims.com'],['Imagine Communications','careers-imaginecommunications.icims.com'],
+  ['PowerSchool','careers-powerschool.icims.com','EdTech & Language Learning'],['Applied Systems','careers-appliedsystems.icims.com'],['Audacy','careers-audacy.icims.com','Music'],['Liberty Mutual','careers-libertymutual.icims.com'],['Salem Media','careers-salemmedia.icims.com','Music'],['D\'Addario','careers-daddario.icims.com','Music'],['NYU','careers-nyu.icims.com'],['USTA','careers-usta.icims.com','Sports'],['Harvard','careers-harvard.icims.com'],['RWS','careers-rws.icims.com'],['Imagine Communications','careers-imaginecommunications.icims.com'],
   ['Shure','careershub-shure.icims.com','Music'],
 ];
 // Jibe career sites (iCIMS-owned JSON front end) — slug is the careers host (see /proxy/jibe)
@@ -582,7 +585,7 @@ export let recruiteeSlugs  = []; // EU-native ATS — add via slug finder
 // Personio — European ATS. 3rd element is domain TLD: 'com' → personio.com, else → personio.de
 export let personiSlugs = [
   // Added 2026-10: education / music & audio / insurance / AI / tech sweep (live boards, full-name slug matches; added even without matching roles today)
-  ['Skoove','skoove'],['Fever','fever'],
+  ['Skoove','skoove'],
   // Music / audio tech
   ['UJAM Music Technology','ujam','com'],
   ['Steinberg Media Technologies','steinberg'],
@@ -592,15 +595,11 @@ export let personiSlugs = [
   ['tonies GmbH','tonies'],
   // Gaming & esports
   ['Bigpoint GmbH','bigpoint'],
-  ['welevel','welevel','com'],
   ['Altagram GmbH','altagramgroup'],
   ['Aesir Interactive','aesir'],
-  ['Team17 Digital','team-17-digital'],
-  ['Freaks 4U Gaming','f4ug'],
   ['exmox GmbH','exmox-gmbh','com'],
   // Sports & media
   ['Dyn Media GmbH','dyn-media-gmbh'],
-  ['Live Nation Germany','live-nation'],
   ['DFB German Football Association','dfb'],
   // Podcast & audio
   ['Goalhanger Podcasts','goalhanger','com'],
@@ -608,7 +607,6 @@ export let personiSlugs = [
   ['LEONINE Studios','leonine'],
   ['ZDF Digital','zdf-digital'],
   ['ZDF Sparks','zdf-sparks'],
-  ['Pixelogic Media','pixelogicmedia','com'],
   // Publishing & media
   ['OMR / Ramp106','ramp106-gmbh'],
   ['Media Pioneer','media-pioneer-publishing-ag'],
