@@ -2134,17 +2134,29 @@ function updateATSAutoStatus() {
   el.textContent = hoursAgo < 1 ? 'Last scan just now.' : `Last scan ${hoursAgo} hour${hoursAgo === 1 ? '' : 's'} ago.`;
 }
 
+// The morning opener (scripts/morning.mjs) loads the page with ?scan=1: scan even if the daily switch is off,
+// since opening the app each morning was itself the choice. Read once, then tidy the address bar.
+const _morningOpen = (() => {
+  const p = new URLSearchParams(location.search);
+  if (!p.has('scan')) return false;
+  p.delete('scan'); history.replaceState(null, '', location.pathname + (p.toString() ? '?' + p : '') + location.hash);
+  return true;
+})();
+let _morningPending = _morningOpen;
+
 function checkATSAutoRefresh() {
   const enabled = localStorage.getItem('jf_ats_auto') === '1';
   const toggle = document.getElementById('atsAutoToggle');
   if (toggle && enabled) toggle.checked = true;
   updateATSAutoStatus();
-  if (!enabled) return;
+  const forced = _morningPending; _morningPending = false;
+  if (!enabled && !forced) return;
   const last = parseInt(localStorage.getItem('jf_last_ats_scan') || '0');
   const hoursSinceLast = (Date.now() - last) / 3600000;
-  if (hoursSinceLast >= 24) {
+  // 20h, not 24: a scan that ran at 8:05 yesterday should still run at 8:00 today.
+  if (hoursSinceLast >= (forced ? 12 : 20)) {
     setTimeout(() => {
-      logLine('⚡ ATS auto-scan triggered (24h since last scan)...');
+      logLine(forced ? 'Morning scan started.' : 'Daily scan started (20+ hours since the last one).');
       runSearch(false, true);
     }, 2000);
   }
@@ -4203,7 +4215,7 @@ function normalizeJobScore(j, minSal) {
   // falling through to the generic 12-point default — the same score generic mismatched titles
   // (Sales Ops, Product Marketing) land on — making it impossible to distinguish a confirmed
   // strong fit from a confirmed bad one using score_role alone.
-  else if (/\bdata\s+analyst\b|\banalytics\s+analyst\b|\bsenior\s+data\s+analyst\b/.test(t)) score_role = 20;
+  else if (/\bdata\s+analyst\b|\banalytics\s+analyst\b|\bsenior\s+data\s+analyst\b|\bproduct\s+performance\s+analyst\b/.test(t)) score_role = 20;
   else if (/curatorial|editorial.manag|digital.content.manag|content.strat|operations.spec|data.ops|rights.manag|playlist|locali.qual|transcri.qual|content.coord|content.spec/.test(t)) score_role = 14;
   // Quality-specific program/ops managers — scored higher than generic PM since domain is the fit
   else if (/quality.{0,10}(program|ops|operations|initiative|lead)|eval.{0,6}(program|lead|manag)/.test(t)) score_role = 14;
@@ -4653,8 +4665,12 @@ function loadCache() {
   }
   // Re-score with current weights so any scoring changes take effect immediately
   const _cachedDirectCos = new Set(cached.jobs.filter(_isDirectJob).map(j => _companyKey(j.company)));
+  // Confirmed-closed postings (404/410 or bounced back to the board) sat at score 0 at the bottom of the list
+  // forever. Drop them, unless you saved, applied to or are tracking the job.
+  const _keepClosed = new Set([...getSet(KEYS.favs), ...getSet(KEYS.applied), ...Object.keys(LS.get(KEYS.status) || {})]);
   currentJobs = cached.jobs.map(j => normalizeJobScore(j, minSal))
     .filter(j => {
+      if (j._deadLink === true && !_keepClosed.has(j.url)) return false;
       if (!_isDirectJob(j) && isAtsBoardIndex(j.url) && _cachedDirectCos.has(_companyKey(j.company))) {
         console.info(`[cache] Dropping web result "${j.title}" @ ${j.company}: links to the job list of a board the direct scan covers`);
         return false;
@@ -5586,7 +5602,10 @@ async function runSearch(dryRun = false, atsOnly = false) {
     const _workableDue = Date.now() - _workableLastCheck > _WORKABLE_RECHECK_MS;
     let _workableOk = 0;
     const _workableFailed = [];
-    const _workableFetch = _workableDue ? filterSlugsByIndustry(workableSlugs) : [];
+    // Workable lets ~20 boards through per scan before it rate-limits the rest. Ask first for the boards it
+    // answered longest ago, so the cut-off falls on different boards each scan instead of the same 34 every time.
+    const _wkLast = LS.get('jf_wk_last') || {};
+    const _workableFetch = _workableDue ? filterSlugsByIndustry(workableSlugs).sort((a, b) => (_wkLast[a[1]] || 0) - (_wkLast[b[1]] || 0)) : [];
     if (!_workableDue) {
       const daysLeft = Math.ceil((_WORKABLE_RECHECK_MS - (Date.now() - _workableLastCheck)) / (24 * 60 * 60 * 1000));
       logLine(`Workable: skipped (blocked by Cloudflare bot-detection, last confirmed ${new Date(_workableLastCheck).toLocaleDateString()} — rechecking in ${daysLeft}d)`, 'filtered');
@@ -5599,6 +5618,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
         });
         if (!r.ok) { _workableFailed.push(`${name} (${r.status})`); return []; }
         _workableOk++;
+        if (r.headers.get('X-Cache') !== 'STALE-LASTGOOD') { _wkLast[slug] = Date.now(); LS.set('jf_wk_last', _wkLast); }
         const d = await r.json();
         const jobs = d.results || [];
         return jobs
@@ -6646,7 +6666,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
       if (isBareEngineerTitle) { score_role = 3; }
       else if (/quality.anal|product.qual|content.qual|data.qual|llm.eval|ai.eval|rlhf.eval|curation.anal|curation.spec|search.qual|relevance.anal|editorial.qual|personali.anal|recommendation.anal|discovery.qual|feed.qual|ranking.qual|ai.quality|evaluat.spec|fact.check|insights.{1,20}anal|consumer.insight|product.insight|market.insight|audience.insight|anal.{0,8}(quality|curation|content|data)|quality.{0,8}spec/.test(t)) { score_role = 24; }
       else if (/content.op|ops.manag|personali|recommendation|metadata|annotation|labeling|taxonomy|knowledge.graph|content.integr|content.policy|catalog.qual|trust.and.safety|integrity.anal|information.arch|insights.manag|ai.train|ai.govern|responsible.ai|knowledge.manag|content.review|annotation.lead|eval.spec|data.ops.anal|rlhf|evaluat|data.govern|data.steward|moderat|classif|red.team|ground.truth|benchmark.anal|\bcurator\b|content.manag.{0,6}(qual|integr|ops)|data.{0,6}steward/.test(t)) { score_role = 18; }
-      else if (/\bdata\s+analyst\b|\banalytics\s+analyst\b|\bsenior\s+data\s+analyst\b/.test(t)) { score_role = 20; }
+      else if (/\bdata\s+analyst\b|\banalytics\s+analyst\b|\bsenior\s+data\s+analyst\b|\bproduct\s+performance\s+analyst\b/.test(t)) { score_role = 20; }
       else if (/curatorial|editorial.manag|digital.content.manag|content.strat|operations.spec|data.ops|rights.manag|playlist|locali.qual|transcri.qual|content.coord|content.spec/.test(t)) { score_role = 14; }
       else if (/quality.{0,10}(program|ops|operations|initiative|lead)|eval.{0,6}(program|lead|manag)/.test(t)) { score_role = 14; }
       // "Quality Assurance" alone = likely software QA, not data/content quality — lower role fit
@@ -7529,6 +7549,11 @@ if (_savedProxy) {
 }
 checkATSAutoRefresh();
 updateScanStatus(0);
+// A tab left open for days still gets its daily scan.
+setInterval(checkATSAutoRefresh, 60 * 60 * 1000);
+// Tell the server a Job Finder tab is open, so the morning opener doesn't open a second one.
+const _heartbeat = () => fetch(`${BACKEND}/api/heartbeat`, { method: 'POST' }).catch(() => {});
+_heartbeat(); setInterval(_heartbeat, 60 * 1000);
 renderFollowupBanner();
 
 // ── Window exports (required for HTML onclick= attributes) ────────────────────

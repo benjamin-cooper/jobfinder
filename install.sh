@@ -42,8 +42,99 @@ cd "$DIR"
 echo "Installing (this takes a minute the first time)..."
 npm install --no-audit --no-fund --loglevel=error
 
+# ── Optional: run in the background (Mac only) ─────────────────────────────
+# Asked only on the first install; re-running to update keeps whatever was chosen.
+ask() {
+  local ans=""
+  if [ -r /dev/tty ]; then read -r -p "$1 [y/N] " ans < /dev/tty || ans=""; fi
+  case "$ans" in [yY]*) return 0 ;; *) return 1 ;; esac
+}
+xml() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
+
+APP_LABEL="com.jobfinder.app"
+MORNING_LABEL="com.jobfinder.morning"
+AGENTS="$HOME/Library/LaunchAgents"
+SERVICE=0
+
+if [ "$(uname)" = "Darwin" ]; then
+  NODE_BIN="$(command -v node)"
+  ENV_PATH="$(dirname "$NODE_BIN"):/usr/bin:/bin:/usr/sbin:/sbin"
+  UID_NUM="$(id -u)"
+  mkdir -p "$AGENTS" "$HOME/Library/Logs"
+
+  if [ -f "$AGENTS/$APP_LABEL.plist" ]; then
+    SERVICE=1
+    echo ""
+    echo "Job Finder already runs in the background; restarting it with the new version."
+  else
+    echo ""
+    if ask "Run Job Finder in the background, starting when you log in? Then it's always at http://localhost:4173 without keeping Terminal open."; then
+      cat > "$AGENTS/$APP_LABEL.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$APP_LABEL</string>
+  <key>ProgramArguments</key>
+  <array><string>$(xml "$NODE_BIN")</string><string>$(xml "$DIR/scripts/start.mjs")</string></array>
+  <key>WorkingDirectory</key><string>$(xml "$DIR")</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>$(xml "$ENV_PATH")</string>
+    <key>JOBFINDER_NO_OPEN</key><string>1</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>StandardOutPath</key><string>$(xml "$HOME/Library/Logs/jobfinder.log")</string>
+  <key>StandardErrorPath</key><string>$(xml "$HOME/Library/Logs/jobfinder-error.log")</string>
+</dict>
+</plist>
+PLIST
+      SERVICE=1
+      if ask "Also open Job Finder at 8am each day so it scans for new jobs? (Skipped when it's already open in a tab.)"; then
+        cat > "$AGENTS/$MORNING_LABEL.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$MORNING_LABEL</string>
+  <key>ProgramArguments</key>
+  <array><string>$(xml "$NODE_BIN")</string><string>$(xml "$DIR/scripts/morning.mjs")</string></array>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>$(xml "$ENV_PATH")</string></dict>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>8</integer><key>Minute</key><integer>0</integer></dict>
+</dict>
+</plist>
+PLIST
+        launchctl bootout "gui/$UID_NUM/$MORNING_LABEL" 2>/dev/null || true
+        launchctl bootstrap "gui/$UID_NUM" "$AGENTS/$MORNING_LABEL.plist"
+      fi
+    fi
+  fi
+fi
+
 echo ""
-echo "Done. Starting Job Finder at http://localhost:4173 (press Ctrl+C to stop)."
-echo "To start it again later:  cd \"$DIR\" && npm start"
-echo ""
-npm start
+if [ "$SERVICE" = 1 ]; then
+  if launchctl print "gui/$UID_NUM/$APP_LABEL" >/dev/null 2>&1; then
+    launchctl kickstart -k "gui/$UID_NUM/$APP_LABEL"
+  else
+    launchctl bootstrap "gui/$UID_NUM" "$AGENTS/$APP_LABEL.plist"
+  fi
+  printf "Starting Job Finder"
+  for _ in $(seq 1 90); do
+    if curl -fsS -o /dev/null http://localhost:4173/ 2>/dev/null; then break; fi
+    printf "."; sleep 1
+  done
+  echo ""
+  open http://localhost:4173/
+  echo "Done. Job Finder is running at http://localhost:4173 and starts when you log in."
+  echo "To stop it running in the background:"
+  echo "  launchctl bootout gui/$UID_NUM/$APP_LABEL; launchctl bootout gui/$UID_NUM/$MORNING_LABEL 2>/dev/null; rm -f $AGENTS/com.jobfinder.*.plist"
+else
+  echo "Done. Starting Job Finder at http://localhost:4173 (press Ctrl+C to stop)."
+  echo "To start it again later:  cd \"$DIR\" && npm start"
+  echo ""
+  npm start
+fi

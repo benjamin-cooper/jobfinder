@@ -144,6 +144,7 @@ function readBody(req) {
 
 const server = http.createServer(async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', `http://localhost:${UI_PORT}`);
+  res.setHeader('Access-Control-Expose-Headers', 'X-Cache'); // lets the scanner tell a fresh board read from a last-good copy
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
@@ -956,6 +957,13 @@ const server = http.createServer(async (req, res) => {
   // GET  /api/store          → full store object
   // POST /api/store/:key     → write one key
   // DELETE /api/store/:key   → delete one key
+
+  // Open-tab signal: the app POSTs every minute; scripts/morning.mjs GETs it to avoid opening a second tab.
+  if (url.pathname === '/api/heartbeat') {
+    if (req.method === 'POST') globalThis._lastHeartbeat = Date.now();
+    const age = globalThis._lastHeartbeat ? Math.round((Date.now() - globalThis._lastHeartbeat) / 1000) : null;
+    res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ageSec: age })); return;
+  }
 
   if (url.pathname === '/api/store' && req.method === 'GET') {
     const store = readStore();

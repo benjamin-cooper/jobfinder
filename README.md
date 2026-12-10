@@ -23,9 +23,16 @@ irm https://raw.githubusercontent.com/benjamin-cooper/jobfinder/main/install.ps1
 
 This downloads Job Finder into a `JobFinder` folder in your home directory, installs it, and opens it in your browser at http://localhost:4173.
 
+On Mac and Windows the installer also asks two optional questions (both default to no):
+
+- **Run in the background, starting when you log in.** Job Finder is then always at http://localhost:4173, without keeping Terminal or PowerShell open.
+- **Open it at 8am each day.** Opening the app is what starts its daily scan, so this keeps your list fresh even if you forget. It's skipped when Job Finder is already open in a tab.
+
+The installer prints how to turn these off again.
+
 To **update** later, run the same command again. Your settings and saved jobs are kept: they live in your browser and in a `.job-finder` folder in your home directory, not in the app folder.
 
-To **start it again** after closing it, open the `JobFinder` folder in Terminal or PowerShell and run `npm start`.
+If you didn't choose to run it in the background, **start it again** after closing it by opening the `JobFinder` folder in Terminal or PowerShell and running `npm start`.
 
 ## First run
 
@@ -67,7 +74,7 @@ Workday-hosted job boards are currently blocked by Workday's bot protection. Emp
 | **Scan now** | Reads the job boards of every company you track, then has Claude score the new listings | A few cents |
 | **Also search the web** | Also asks Claude to search the web for jobs at companies you don't track yet | About 50 cents to $1 |
 
-Both can run once a day on their own: turn them on in Settings, Daily scan.
+Both can run once a day on their own: turn them on in Settings, Daily scan. A scan only runs while Job Finder is open in a browser tab, which is what the optional 8am opener is for. A tab left open for days still scans once a day.
 
 ## Privacy
 
