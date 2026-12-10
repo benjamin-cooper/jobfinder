@@ -699,3 +699,19 @@
   .added-title { display: inline-flex; align-items: center; gap: 2px; margin: 0 4px 4px 0; padding: 2px 4px 2px 9px; border: 1px solid var(--border2); border-radius: 999px; font-size: 13px; color: var(--sub); }
   .added-title button { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 4px; }
   .added-title button:hover { color: var(--text); }
+
+  /* One look for every secondary button: filled, bordered, readable size */
+  .btn-util, .btn-test, .btn-field-regen, .btn-field-save, .btn-cl, .btn-copy, .ind-add-btn, .btn-small {
+    font-family: inherit; font-size: 14px; font-weight: 600; letter-spacing: 0; line-height: 1.2;
+    padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border2);
+    background: var(--surface); color: var(--text); box-shadow: 0 1px 0 var(--border2);
+    cursor: pointer; white-space: nowrap; flex-shrink: 0; transition: background .15s, border-color .15s;
+  }
+  .btn-util:hover, .btn-test:hover, .btn-field-regen:hover, .btn-field-save:hover, .btn-cl:hover, .btn-copy:hover, .ind-add-btn:hover, .btn-small:hover {
+    background: var(--surface2); border-color: var(--muted); color: var(--text);
+  }
+  .btn-util:active, .btn-test:active, .btn-field-regen:active, .btn-field-save:active, .btn-cl:active, .btn-copy:active, .ind-add-btn:active, .btn-small:active { transform: translateY(1px); box-shadow: none; }
+  .btn-util:disabled, .btn-test:disabled, .btn-field-regen:disabled, .btn-field-save:disabled, .btn-cl:disabled, .btn-copy:disabled, .ind-add-btn:disabled, .btn-small:disabled { opacity: .55; cursor: default; transform: none; }
+  .btn-small { font-size: 13px; padding: 4px 10px; }
+  .btn-primary { box-shadow: 0 1px 0 var(--border2); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

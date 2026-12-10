@@ -463,7 +463,7 @@ function renderTitleSuggestions(at) {
         <span class="opt-muted">For example: ${g.examples.map(_escH).join('; ')}</span>
         <span class="opt-muted">Adds: ${g.phrases.map(_escH).join(', ')}</span>
       </span>
-    </label>`).join('') + '<button class="btn-util" style="margin-top:8px;" onclick="addSuggestedTitles()">Add selected titles</button>';
+    </label>`).join('') + '<button class="btn-primary" style="margin-top:10px;" onclick="addSuggestedTitles()">Add selected titles</button>';
 }
 function addSuggestedTitles() {
   const picked = [...document.querySelectorAll('#titleFinderResults input[type=checkbox]:checked')].map(c => _titleSuggestions[+c.dataset.i]).filter(Boolean);
@@ -759,7 +759,7 @@ function saveApiKey() {
   btn.textContent = 'Saved!';
   btn.style.color = 'var(--accent2)';
   btn.style.borderColor = 'rgba(52,211,153,0.4)';
-  setTimeout(() => { btn.textContent = 'Save'; btn.style.color = 'var(--sub)'; btn.style.borderColor = 'var(--border2)'; }, 2000);
+  setTimeout(() => { btn.textContent = 'Save'; btn.style.color = ''; btn.style.borderColor = ''; }, 2000);
 }
 
 function toggleKeyVisible() {
@@ -878,8 +878,8 @@ async function verifyCompanySlugs(names, out) {
           <span style="color:var(--text);">${escapeHtml(r.slug)}</span>
           <span style="color:var(--muted)">${r.count} job${r.count !== 1 ? 's' : ''}</span>
           ${r.ats === 'Workday'
-            ? `<button onclick="addWorkdaySlugToList('${escapeHtml(name)}','${escapeHtml(r._wdTenant)}','${escapeHtml(r._wdBoard)}',${r._wdNum},this)" style="font-family:'Source Sans 3',sans-serif;font-size:10px;padding:2px 8px;border-radius:4px;border:1px solid var(--border2);background:var(--surface2);color:#0875e1;cursor:pointer;">+ Add</button>`
-            : `<button onclick="addSlugToList('${escapeHtml(r.ats)}','${escapeHtml(name)}','${escapeHtml(r.slug)}',this)" style="font-family:'Source Sans 3',sans-serif;font-size:10px;padding:2px 8px;border-radius:4px;border:1px solid var(--border2);background:var(--surface2);color:var(--accent);cursor:pointer;">+ Add</button>`
+            ? `<button onclick="addWorkdaySlugToList('${escapeHtml(name)}','${escapeHtml(r._wdTenant)}','${escapeHtml(r._wdBoard)}',${r._wdNum},this)" class="btn-small">+ Add</button>`
+            : `<button onclick="addSlugToList('${escapeHtml(r.ats)}','${escapeHtml(name)}','${escapeHtml(r.slug)}',this)" class="btn-small">+ Add</button>`
           }
         </div>`
       ).join('')}
@@ -1052,7 +1052,7 @@ ${resumeText.slice(0, 1200)}`;
       .filter(n => n.length >= 3 && n.length <= 70 && /[a-zA-Z]/.test(n) && !/^\d+$/.test(n))
       .filter(n => !fullExclude.some(k => k.toLowerCase() === n.toLowerCase()));
     if (!companies.length) {
-      out.innerHTML = `<span style="color:var(--muted)">No new suggestions. Your history has ${prevSuggested.length} companies already seen. <button onclick="localStorage.removeItem('jf_suggested_companies');localStorage.removeItem('jf_discover_runs');this.parentElement.textContent='History cleared, click Discover again';" style="font-family:\'Source Sans 3\',sans-serif;font-size:11px;padding:2px 8px;border-radius:4px;border:1px solid var(--border2);background:var(--surface2);color:var(--accent);cursor:pointer;margin-left:6px;">Clear history</button></span>`;
+      out.innerHTML = `<span style="color:var(--muted)">No new suggestions. Your history has ${prevSuggested.length} companies already seen. <button onclick="localStorage.removeItem('jf_suggested_companies');localStorage.removeItem('jf_discover_runs');this.parentElement.textContent='History cleared, click Discover again';" class="btn-small" style="margin-left:6px;">Clear history</button></span>`;
       return;
     }
 
@@ -1101,7 +1101,7 @@ function addWorkdaySlugToList(name, tenant, board, wdNum, btn) {
     custom.workday.push([name, tenant, board, wdNum]);
   }
   localStorage.setItem('jf_custom_slugs', JSON.stringify(custom));
-  if (btn) { btn.textContent = '✓ Added'; btn.style.color = '#0875e1'; btn.disabled = true; }
+  if (btn) { btn.textContent = '✓ Added'; btn.style.color = 'var(--accent2)'; btn.disabled = true; }
   renderSavedSlugs();
 }
 
@@ -1502,7 +1502,13 @@ function loadScoreThreshold() {
 }
 
 // ── Block company from job card ──────────────────────────────────────────
+function _cleanCompany(c) {
+  return String(c || '').replace(/\s+/g, ' ').trim()
+    .replace(/\s*\((?:Ashby|SR|SmartRecruiters|Lever|Greenhouse|GH|Workable|Workday|Gem|Rippling|BambooHR|Pinpoint|iCIMS|Teamtailor|Recruitee)\)$/i, '')
+    .replace(/,?\s+(?:LLC|L\.L\.C\.|Inc\.?|Ltd\.?|Limited|Corp\.?|Corporation|GmbH|PLC)$/i, '') || String(c || '');
+}
 function blockCompany(name) {
+  name = _cleanCompany(name);
   const el = document.getElementById('blockedCompanies');
   const current = (el?.value || '').trim();
   const lines = current ? current.split('\n').map(l => l.trim()).filter(Boolean) : [];
@@ -1607,7 +1613,7 @@ function saveResumeEdits() {
   const regenStatus = document.getElementById('profileRegenStatus');
   if (currentText && profileHash && profileHash !== resumeHashFn(currentText)) {
     if (regenStatus && !regenStatus.textContent.includes('Generating') && !regenStatus.textContent.includes('Generated')) {
-      regenStatus.textContent = 'Resume edited since last profile generation. Click ↺ regenerate to update.';
+      regenStatus.textContent = 'Resume edited since last profile generation. Click ↺ Regenerate to update.';
       regenStatus.style.color = 'var(--accent)';
     }
   }
@@ -1873,7 +1879,7 @@ async function regenProfileFromResume() {
     status.textContent = 'Error: ' + e.message;
     status.style.color = 'var(--danger)';
   } finally {
-    btn.disabled = false; btn.textContent = '↺ regenerate';
+    btn.disabled = false; btn.textContent = '↺ Regenerate';
   }
 }
 
@@ -4238,7 +4244,7 @@ SCORING GUIDE — use these anchors, judging against the PERFECT / STRONG / ADJA
 
 Score these ${n} job listings 0–100 for fit. Also write a 1-sentence "why" — a positive-framed sentence on the candidate's biggest strength/overlap for this specific role, even if the overall score is low.
 
-IMPORTANT — concern: set to a short 1-sentence string if there's a real mismatch or gap worth flagging (missing required skill, seniority stretch, poor domain fit) — otherwise null. Keep "why" positive and put any mismatch here instead.
+IMPORTANT — concern: set to a short 1-sentence string if there's a real mismatch or gap worth flagging (missing required skill, seniority stretch, poor domain fit) — otherwise null. Keep "why" positive and put any mismatch here instead. Descriptions are shortened excerpts (cuts are marked […]): never flag a description as missing, truncated or short, and never lower a score for that.
 
 IMPORTANT — loc_flag: set to a short warning string if the description requires something the candidate's location rules out — on-site or hybrid outside ${home || 'their area'}, relocation${tzName ? ', working hours in a time zone other than ' + tzName : ''}, or a non-US region only — otherwise null. Do NOT flag remote-US or unspecified US time zones${home ? ', or hybrid/in-office in the ' + home + ' area' : ''}.
 
@@ -4258,6 +4264,7 @@ let _scoringModelInUse = SCORING_MODEL;
 // Haiku 5.5 rejects any non-default temperature (400); older models accept it.
 const _samplingFor = model => /^claude-haiku-5/.test(model || '') ? {} : { temperature: 0.2 };
 const AI_CEILING_BUFFER = 8; // points a job's score may exceed the AI scorer's own holistic score
+const _EXCERPT_FLAG_RE = /no (?:detailed )?(?:job )?description|description (?:is|was) (?:missing|not provided|truncated)|(?:posting|description) is truncated|truncated (?:posting|description)/i; // verdicts that blamed our own excerpt; re-read once
 const NO_LIST_DESC_RE = /Workday|Personio|SuccessFactors|Eightfold|iCIMS/; // sources whose job list has no description text
 // What the AI scorer reads per job: the opening, then the part of the posting that starts at the
 // requirements/qualifications heading (skipping boilerplate), plus any salary range. Was just the first 1500 chars.
@@ -4556,16 +4563,21 @@ function normalizeJobScore(j, minSal) {
   // Stale penalty / freshness bonus
   let stalePenalty = 0;
   let freshnessBonus = 0;
+  // Open 6+ months: usually an always-open or forgotten listing. Taken off the final score (after the
+  // AI ceiling) so it can't be absorbed by a cap; replaces the smaller in-sum penalty.
+  let oldPenalty = 0;
   if (j.posted_at) {
     const daysOld = Math.floor((Date.now() - new Date(j.posted_at).getTime()) / 86400000);
-    if (daysOld > 60) stalePenalty = 8;
+    if (daysOld > 180) oldPenalty = 15;
+    else if (daysOld > 60) stalePenalty = 8;
     else if (daysOld > 30) stalePenalty = 4;
     else if (daysOld <= 7) freshnessBonus = 3; // recently posted — more likely still active
   } else {
     const staleMatch = (j.status_detail || '').toLowerCase().match(/(\d+)\s*(week|month)/);
     if (staleMatch) {
       const days = staleMatch[2].startsWith('month') ? parseInt(staleMatch[1]) * 30 : parseInt(staleMatch[1]) * 7;
-      if (days > 60) stalePenalty = 8;
+      if (days > 180) oldPenalty = 15;
+      else if (days > 60) stalePenalty = 8;
       else if (days > 30) stalePenalty = 4;
     }
   }
@@ -4720,6 +4732,7 @@ function normalizeJobScore(j, minSal) {
   const _codeReq = excl('coding') ? codingRequirement(j.description, j.title) : null;
   if (_codeReq === 'strong') normalized = Math.min(normalized, 45);
   else if (_codeReq === 'some') normalized = Math.max(0, normalized - 8);
+  if (oldPenalty) { normalized = Math.max(0, normalized - oldPenalty); stalePenalty = oldPenalty; }
   const _CODE_FLAG = 'Requires strong Python/R coding (per posting)';
   const _flagWithCode = (_codeReq === 'strong' && !(j.score_flag || '').includes(_CODE_FLAG))
     ? (j.score_flag && j.score_flag !== 'null' ? j.score_flag + ' · ' : '') + _CODE_FLAG
@@ -4996,7 +5009,7 @@ async function scoreATSJobsWithClaude(jobs, signal) {
     const cachedWhy = c.why ? (/<\/?[a-z]/i.test(c.why) ? stripHtml(c.why) : c.why) : '';
     return { ...j, why: cachedWhy || j.why, score_flag: c.score_flag || null, _haikuLocRestricted: !!c._haikuLocRestricted || !!c._lf, _haikuScored: !!c._haikuScored, _aiScore: typeof c._aiScore === 'number' ? c._aiScore : j._aiScore, _haikuVer: c._v };
   });
-  const needScore = jobs.filter(j => !j.url || !haikuCache[j.url] || haikuCache[j.url]._v !== HAIKU_VER || (!haikuCache[j.url]._d && NO_LIST_DESC_RE.test(j.source || '') && (j.description || '').length >= 400) || (_weakWhy(haikuCache[j.url]?.why) && j.description && j.description.length > 100));
+  const needScore = jobs.filter(j => !j.url || !haikuCache[j.url] || haikuCache[j.url]._v !== HAIKU_VER || (_EXCERPT_FLAG_RE.test(haikuCache[j.url].score_flag || '') && (j.description || '').length >= 400) || (!haikuCache[j.url]._d && NO_LIST_DESC_RE.test(j.source || '') && (j.description || '').length >= 400) || (_weakWhy(haikuCache[j.url]?.why) && j.description && j.description.length > 100));
   if (fromCache.length) logLine(`${fromCache.length} ATS listing${fromCache.length !== 1 ? 's' : ''} loaded from Haiku cache`);
   if (!needScore.length) return fromCache;
 
@@ -5307,7 +5320,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
   if (!apiKey) {
     clearInterval(liveTimer);
     _scanRunning = false;
-    div.innerHTML = `<div class="err">There's no Anthropic key yet. Add one under Settings, then Anthropic key, or run the setup again.</div>`;
+    div.innerHTML = `<div class="err">There's no Anthropic key yet. Add one in Settings, under Claude, or run the setup again.</div>`;
     _scanBtnsIdle();
     document.getElementById('stopBtn').style.display = 'none';
     return;
@@ -5776,7 +5789,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
             _raw: true, title: j.title, company: name,
             location: ashLocation,
             location_unverified: isTrueRemote && ashLocIsGeneric, // flag "Remote" self-reports for Haiku re-check
-            url: j.jobUrl || (j.applyUrl ? j.applyUrl.replace(/\/application$/, '') : ''), source: 'Ashby Direct', type: 'Full-time',
+            url: j.jobUrl || (j.applyUrl ? j.applyUrl.replace(/\/application$/, '') : ''), source: 'Ashby Direct', type: 'Full-time', posted_at: j.publishedAt || null,
             ...(() => {
               const ashFullText = j.descriptionPlain ? j.descriptionPlain.replace(/\s+/g, ' ').trim() : stripHtml(j.descriptionHtml);
               const structMin = j.compensation?.min || j.compensation?.minValue || j.compensationBands?.[0]?.lower || null;
@@ -6810,7 +6823,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
                 .filter(j => kwRe.test(j.title) && !excludeRe.test(j.title))
                 .filter(j => !_locRe.test(j.location || ''))
                 .map(j => ({ _raw: true, title: j.title, company: name, location: j.location || 'Remote',
-                  url: j.jobUrl || j.applyUrl || '', source: 'Ashby Direct', type: 'Full-time',
+                  url: j.jobUrl || j.applyUrl || '', source: 'Ashby Direct', type: 'Full-time', posted_at: j.publishedAt || null,
                   status: 'open', status_detail: `Active on Ashby as of ${nowLabel}`, url_verified: true, score: 0 }));
             } catch { return []; }
           }))).map(r => r.status === 'fulfilled' ? r.value : []).flat();
@@ -7120,6 +7133,12 @@ async function runSearch(dryRun = false, atsOnly = false) {
       return true;
     });
     if (tzFiltered.length) tzFiltered.forEach(n => logLine(`Filtered: ${n}`, 'filtered'));
+
+    // Tidy names: "WHOOP (Ashby)" -> "WHOOP", "ZoomInfo Technologies LLC" -> "ZoomInfo Technologies", stray spaces in titles
+    allJobs = allJobs.map(j => {
+      const company = _cleanCompany(j.company), title = String(j.title || '').replace(/\s+/g, ' ').trim();
+      return company === j.company && title === j.title ? j : { ...j, company, title };
+    });
 
     // Drop dismissed jobs — respect permanent dismissals across searches
     const dismissed = getSet(KEYS.dismissed);

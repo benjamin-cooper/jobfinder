@@ -62,9 +62,9 @@ Everything else lives in **Settings**, top right.
 
 - **Add a company:** in Settings, open Companies and type the company name, or paste a link to one of its job postings. Then click Add next to the right match.
 - **Get more suggestions:** click Suggest more companies in Settings, Companies. Each run looks at a different slice of companies.
-- **Limit the scan to some industries:** use Settings, What you're looking for, Industries.
-- **Choose which titles get through:** use Settings, What you're looking for, Role focus. "My profile titles" uses your search profile. Design, Engineering, Marketing and other presets are also there.
-- **Find jobs listed under names you don't search for:** after a scan, click Find titles I'm missing in Settings, How jobs are scored. Claude reads the job titles that scan skipped, compares them with your search profile, and suggests groups of titles that fit, with real examples. Nothing is added until you tick it, and you can remove added titles later. A run costs a few cents.
+- **Limit the scan to some industries:** use Settings, Which jobs you see, Industries.
+- **Choose which titles get through:** use Settings, Which jobs you see, Role focus. "My profile titles" uses your search profile. Design, Engineering, Marketing and other presets are also there.
+- **Find jobs listed under names you don't search for:** after a scan, click Find titles I'm missing in Settings, Resume and profile. Claude reads the job titles that scan skipped, compares them with your search profile, and suggests groups of titles that fit, with real examples. Nothing is added until you tick it, and you can remove added titles later. A run costs a few cents.
 
 Workday-hosted job boards are currently blocked by Workday's bot protection. Employers that only post on Workday won't show up, so check those companies' career sites yourself.
 

@@ -147,11 +147,20 @@
       <div class="field" style="margin-top:0.75rem;border-top:1px solid var(--border);padding-top:0.75rem;">
         <label style="display:flex;align-items:center;gap:8px;">
           Search profile: target titles &amp; skills Claude uses to find jobs
-          <button id="regenProfileBtn" onclick="regenProfileFromResume()" class="btn-field-regen">↺ regenerate</button>
+          <button id="regenProfileBtn" onclick="regenProfileFromResume()" class="btn-field-regen">↺ Regenerate</button>
           <button onclick="(()=>{const s=document.getElementById('profileSummaryEdit').value.trim();if(!s)return;localStorage.setItem('jf_profile_summary',s);_saveProfileResumeHash();applyProfileToUI(s);const b=this;b.textContent='✓ Saved';b.style.color='var(--accent2)';setTimeout(()=>{b.textContent='Save';b.style.color=''},1800);})()" class="btn-field-save">Save</button>
         </label>
-        <textarea id="profileSummaryEdit" style="min-height:140px;font-size:11px;line-height:1.7;" placeholder="No profile summary yet. Click ↺ regenerate to create one from your resume."></textarea>
+        <textarea id="profileSummaryEdit" style="min-height:140px;font-size:11px;line-height:1.7;" placeholder="No profile summary yet. Click ↺ Regenerate to create one from your resume."></textarea>
         <div id="profileRegenStatus" class="opt-muted" style="margin-top:4px;">Edit the PERFECT / STRONG / ADJACENT title lines directly to tune what Claude searches for.</div>
+      </div>
+      <div class="config-subsection">
+        <div class="opt-row" style="margin-bottom:8px;">
+          <div class="config-subsection-label" style="flex:1;margin-bottom:0;">Titles you might be missing</div>
+          <button id="titleFinderBtn" onclick="findMissingTitles()" class="btn-util">Find titles I'm missing</button>
+        </div>
+        <div class="opt-muted">Each scan skips jobs whose titles don't match your role filter. Claude reads the titles your last scan skipped, compares them with your search profile, and suggests ones that fit under names you might not search for. Titles you tick are added to your role filter and to your profile's title lists. Uses your API key: a few cents a run.</div>
+        <div id="titleFinderResults" style="margin-top:10px;"></div>
+        <div id="addedTitlesList"></div>
       </div>
     </div>
   </div>
@@ -161,8 +170,8 @@
     <div class="config-top" onclick="toggleCfg('prefs')">
       <div class="config-left">
         <span class="panel-jack live"></span>
-        <span class="cfg-label">What you're looking for</span>
-        <span class="cfg-preview">Where, pay, roles and industries</span>
+        <span class="cfg-label">Which jobs you see</span>
+        <span class="cfg-preview">Where, pay, job type, roles, industries and what to hide</span>
       </div>
       <span class="toggle-btn" id="togPrefs">Edit</span>
     </div>
@@ -188,7 +197,7 @@
               <option value="CAD">CAD</option>
             </select>
             <input id="minSal" type="number" value="140000" step="5000" oninput="renderFilterChips()" style="flex:1;">
-            <button id="saveSalBtn" onclick="saveMinSal()" class="btn-test" style="font-size:11px;flex-shrink:0;">Save</button>
+            <button id="saveSalBtn" onclick="saveMinSal()" class="btn-test">Save</button>
           </div>
           <div id="salSaveStatus" style="font-family:'Source Sans 3',sans-serif;font-size:10px;color:var(--muted);min-height:14px;margin-top:4px;"></div>
         </div>
@@ -227,6 +236,44 @@
         <label style="margin-bottom:8px;display:block;">Industries <span class="opt-muted" style="margin-left:4px;">limit the company scan to some industries; all by default</span></label>
         <div id="industryFilterChips" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
       </div>
+      <div class="config-subsection">
+        <div class="config-subsection-label">Employment type</div>
+        <div class="opt-row">
+          <label class="checkbox-label"><input type="checkbox" id="empFull" checked onchange="saveEmpTypes()">Full-time</label>
+          <label class="checkbox-label"><input type="checkbox" id="empPart" onchange="saveEmpTypes()">Part-time</label>
+          <label class="checkbox-label"><input type="checkbox" id="empContract" onchange="saveEmpTypes()">Contract / Freelance</label>
+        </div>
+      </div>
+      <div class="config-subsection">
+        <div class="config-subsection-label">Region</div>
+        <div class="opt-row">
+          <label class="checkbox-label"><input type="checkbox" id="regionUKEU" onchange="saveRegion()">Include UK / EU roles</label>
+        </div>
+        <div class="config-subsection-note">UK and EU jobs score lower than US remote jobs, so they show up further down.</div>
+      </div>
+      <div class="config-subsection">
+        <div class="config-subsection-label">Hide from your list</div>
+        <div class="opt-row">
+          <label class="inline-toggle">
+            <span class="opt-label">Jobs scoring under</span>
+            <input type="range" id="scoreThreshold" min="0" max="90" step="5" value="0" oninput="updateScoreThreshold(this.value)" style="width:120px;accent-color:var(--accent);">
+            <span id="scoreThresholdVal" class="sw-val" style="min-width:18px;">0</span>
+          </label>
+          <span id="scoreThresholdNote" class="opt-muted"></span>
+        </div>
+        <div class="opt-row">
+          <label class="inline-toggle">
+            <span class="opt-label">Jobs posted more than</span>
+            <select id="maxAgeSelect" onchange="applyView()" style="font-family:'Source Sans 3',sans-serif;font-size:10px;padding:2px 6px;background:var(--surface2);border:1px solid var(--border2);color:var(--text);border-radius:4px;">
+          <option value="0">(no limit)</option>
+          <option value="7">7 days ago</option>
+          <option value="14">14 days ago</option>
+          <option value="30">30 days ago</option>
+          <option value="60">60 days ago</option>
+        </select>
+          </label>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -235,8 +282,8 @@
     <div class="config-top" onclick="toggleCfg('scoring')">
       <div class="config-left">
         <span class="panel-jack live"></span>
-        <span class="cfg-label">How jobs are scored</span>
-        <span class="cfg-preview" id="cfgScoringPreview">What counts most in a match</span>
+        <span class="cfg-label">How jobs are ranked</span>
+        <span class="cfg-preview" id="cfgScoringPreview">What counts most in a match, industry priority, keywords</span>
       </div>
       <span class="toggle-btn" id="togScoring">Edit</span>
     </div>
@@ -271,34 +318,7 @@
         <span class="opt-muted" style="flex:1;">0× turns a part off, 1× is normal, 2× counts it double. Jobs re-score right away.</span>
         <button onclick="resetWeights()" class="btn-util">Reset to defaults</button>
       </div>
-      <div class="config-subsection">
-        <div class="config-subsection-label">Search freshness cutoff</div>
-        <div class="opt-row">
-          <select id="freshnessCutoff" onchange="saveFreshnessCutoff()" class="auto-interval" style="font-size:11px;padding:4px 8px;">
-            <option value="30">30 days</option>
-            <option value="45" selected>45 days (default)</option>
-            <option value="60">60 days</option>
-            <option value="90">90 days</option>
-          </select>
-          <span class="opt-muted">jobs older than this are excluded from Claude search results</span>
-        </div>
-      </div>
-      <div class="config-subsection">
-        <div class="config-subsection-label">Employment type</div>
-        <div class="opt-row">
-          <label class="checkbox-label"><input type="checkbox" id="empFull" checked onchange="saveEmpTypes()">Full-time</label>
-          <label class="checkbox-label"><input type="checkbox" id="empPart" onchange="saveEmpTypes()">Part-time</label>
-          <label class="checkbox-label"><input type="checkbox" id="empContract" onchange="saveEmpTypes()">Contract / Freelance</label>
-        </div>
-      </div>
-      <div class="config-subsection">
-        <div class="config-subsection-label">Region</div>
-        <div class="opt-row">
-          <label class="checkbox-label"><input type="checkbox" id="regionUKEU" onchange="saveRegion()">Include UK / EU roles</label>
-        </div>
-        <div class="config-subsection-note">UK/EU remote scores 22 · hybrid 12 · on-site 8 (vs US remote 35)</div>
-      </div>
-      <div class="config-subsection">
+                        <div class="config-subsection">
         <div class="opt-row" style="margin-bottom:8px;">
           <div class="config-subsection-label" style="flex:1;margin-bottom:0;">Industry priority</div>
           <button onclick="refreshIndustryKeywords()" class="btn-util">Refresh keywords</button>
@@ -329,16 +349,7 @@
         <label class="opt-muted" for="extraKwGood">Good (relevant, smaller boost)</label>
         <textarea id="extraKwGood" rows="2" style="width:100%;" onchange="saveExtraKeywords()"></textarea>
       </div>
-      <div class="config-subsection">
-        <div class="opt-row" style="margin-bottom:8px;">
-          <div class="config-subsection-label" style="flex:1;margin-bottom:0;">Titles you might be missing</div>
-          <button id="titleFinderBtn" onclick="findMissingTitles()" class="btn-util">Find titles I'm missing</button>
-        </div>
-        <div class="opt-muted">Each scan skips jobs whose titles don't match your role filter. Claude reads the titles your last scan skipped, compares them with your search profile, and suggests ones that fit under names you might not search for. Titles you tick are added to your role filter and to your profile's title lists. Uses your API key: a few cents a run.</div>
-        <div id="titleFinderResults" style="margin-top:10px;"></div>
-        <div id="addedTitlesList"></div>
-      </div>
-    </div>
+          </div>
   </div>
 
   <!-- Company Controls config -->
@@ -357,7 +368,7 @@
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <input type="text" id="slugFinderInput" placeholder="Company names, or paste a job's Apply link (comma-separated)" style="flex:1;min-width:180px;font-family:'Source Sans 3',sans-serif;font-size:13px;" onkeydown="if(event.key==='Enter')findCompanySlugs()">
           <button onclick="findCompanySlugs()" class="btn-test">Look up</button>
-          <button id="discoverBtn" onclick="discoverCompanies()" class="btn-cl" style="padding:9px 16px;">Suggest more companies</button>
+          <button id="discoverBtn" onclick="discoverCompanies()" class="btn-cl">Suggest more companies</button>
         </div>
         <div id="slugFinderResults" style="font-family:'Source Sans 3',sans-serif;font-size:11px;margin-top:8px;line-height:2;"></div>
         <div id="savedSlugsList" style="margin-top:10px;"></div>
@@ -381,8 +392,8 @@
     <div class="config-top" onclick="toggleCfg('connection')">
       <div class="config-left">
         <span class="panel-jack" id="jackConnection"></span>
-        <span class="cfg-label">Anthropic key</span>
-        <span class="cfg-preview">The key Job Finder uses to ask Claude</span>
+        <span class="cfg-label">Claude</span>
+        <span class="cfg-preview">Your Anthropic key, which model to use, and extra checks that cost a little</span>
       </div>
       <span class="toggle-btn" id="togConnection">Edit</span>
     </div>
@@ -391,16 +402,38 @@
         <label>Anthropic key <span class="opt-muted" style="margin-left:4px;">saved in this browser only</span></label>
         <div style="display:flex;gap:8px;align-items:center;">
           <input type="password" id="apiKeyInput" placeholder="sk-ant-..." style="flex:1;">
-          <button onclick="toggleKeyVisible()" id="keyToggleBtn" class="btn-test" style="font-size:11px;">show</button>
-          <button onclick="saveApiKey()" id="saveKeyBtn" class="btn-test" style="font-size:11px;">Save</button>
+          <button onclick="toggleKeyVisible()" id="keyToggleBtn" class="btn-test">show</button>
+          <button onclick="saveApiKey()" id="saveKeyBtn" class="btn-test">Save</button>
         </div>
         <div id="keyStatus" style="font-family:'Source Sans 3',sans-serif;font-size:10px;margin-top:5px;color:var(--muted);"></div>
+      </div>
+      <div class="field" style="margin-top:0.75rem;">
+        <label>Model <span class="opt-muted" style="margin-left:4px;">used to score jobs and search the web</span></label>
+        <select id="modelSelect" onchange="localStorage.setItem('jf_model',this.value)">
+        <option value="claude-haiku-5-5" selected>Haiku 5.5, fastest and cheapest</option>
+        <option value="claude-haiku-4-5-20251001">Haiku 4.5, previous version</option>
+        <option value="claude-sonnet-4-6">Sonnet, better but pricier</option>
+        <option value="claude-opus-4-6">Opus, best and priciest</option>
+      </select>
+      </div>
+      <div class="sheet-row" style="margin-top:0.75rem;">
+        <label class="toggle-switch"><input type="checkbox" id="verifyLocToggle"><span class="slider"></span></label>
+        <div><div>Double-check jobs that only list a city</div><div class="sheet-help">Claude reads the posting to see if it's remote or hybrid. Adds 5 to 10 cents a scan.</div></div>
+      </div>
+      <div class="field" style="margin-top:0.75rem;">
+        <label>Web search: skip jobs older than <span class="opt-muted" style="margin-left:4px;">only for jobs Claude finds on the web, not your companies</span></label>
+        <select id="freshnessCutoff" onchange="saveFreshnessCutoff()">
+            <option value="30">30 days</option>
+            <option value="45" selected>45 days (default)</option>
+            <option value="60">60 days</option>
+            <option value="90">90 days</option>
+        </select>
       </div>
       <div class="field" style="margin-top:0.75rem;">
         <label>Proxy address <span class="opt-muted" style="margin-left:4px;">optional, leave blank unless you set one up</span></label>
         <div style="display:flex;gap:8px;align-items:center;">
           <input type="text" id="proxyUrlInput" placeholder="https://your-worker.workers.dev" style="flex:1;font-family:'Source Sans 3',sans-serif;font-size:12px;">
-          <button onclick="saveProxyUrl()" class="btn-test" style="font-size:11px;">Save</button>
+          <button onclick="saveProxyUrl()" class="btn-test">Save</button>
         </div>
         <div id="proxyStatus" style="font-family:'Source Sans 3',sans-serif;font-size:10px;margin-top:5px;color:var(--muted);"></div>
       </div>
@@ -408,50 +441,7 @@
   </div>
 
 
-  <div class="sheet-section">
-    <div class="sheet-label">Scanning and filtering</div>
-  <div class="search-opts">
-    <div class="opt-row">
-      <span class="opt-label">Model for scoring and web search</span>
-      <select id="modelSelect" onchange="localStorage.setItem('jf_model',this.value)" class="auto-interval" style="font-size:10px;padding:3px 8px;">
-        <option value="claude-haiku-5-5" selected>Haiku 5.5, fastest and cheapest</option>
-        <option value="claude-haiku-4-5-20251001">Haiku 4.5, previous version</option>
-        <option value="claude-sonnet-4-6">Sonnet, better but pricier</option>
-        <option value="claude-opus-4-6">Opus, best and priciest</option>
-      </select>
-    </div>
-    <div class="opt-row">
-      <label class="inline-toggle">
-        <span class="opt-label">Double-check jobs that only list a city</span>
-        <label class="toggle-switch" style="flex-shrink:0;">
-          <input type="checkbox" id="verifyLocToggle">
-          <span class="slider"></span>
-        </label>
-        <span class="opt-muted">adds 5 to 10 cents a scan</span>
-      </label>
-      <div class="opt-sep"></div>
-      <label class="inline-toggle">
-        <span class="opt-label">Hide jobs scoring under</span>
-        <input type="range" id="scoreThreshold" min="0" max="90" step="5" value="0" oninput="updateScoreThreshold(this.value)" style="width:120px;accent-color:var(--accent);">
-        <span id="scoreThresholdVal" class="sw-val" style="min-width:18px;">0</span>
-      </label>
-      <span id="scoreThresholdNote" class="opt-muted"></span>
-      <div class="opt-sep"></div>
-      <label class="inline-toggle">
-        <span class="opt-label">Only show jobs posted in the last</span>
-        <select id="maxAgeSelect" onchange="applyView()" style="font-family:'Source Sans 3',sans-serif;font-size:10px;padding:2px 6px;background:var(--surface2);border:1px solid var(--border2);color:var(--text);border-radius:4px;">
-          <option value="0">any time</option>
-          <option value="7">7 days</option>
-          <option value="14">14 days</option>
-          <option value="30">30 days</option>
-          <option value="60">60 days</option>
-        </select>
-      </label>
-    </div>
-  </div>
-
-
-  </div>
+  
   <div class="sheet-section">
     <div class="sheet-label">Where jobs come from</div>
   <!-- Kept in sync with the actual direct-fetch sources (server.js/main.js atsFetch) and AI-search
