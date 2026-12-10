@@ -29,37 +29,45 @@ To **start it again** after closing it, open the `JobFinder` folder in Terminal 
 
 ## First run
 
-A setup wizard opens the first time and asks for:
+A seven-step setup opens the first time:
 
-1. **Your API key.** It's kept in your browser and only sent to Anthropic.
-2. **Your resume.** Paste it as plain text.
-3. **Preferences:**
+1. **Your Anthropic key.** Paste it and click Check key. It's kept in your browser and only sent to Anthropic.
+2. **Your resume.** Drop in a PDF, text or Markdown file, or paste the text. For Word files, save as PDF first.
+3. **Location and pay:**
    - Your home area, for hybrid or on-site jobs. Leave it blank if you only want remote jobs.
    - Your time zone for remote roles.
    - Your minimum salary.
    - Your current employer. Its jobs are always hidden.
-   - The kinds of roles you never want to see, such as engineering, sales or people management.
-4. **Your search profile.** Claude writes it from your resume. The PERFECT, STRONG and ADJACENT title lines decide which job titles the scanner keeps, so edit them until they read like the jobs you want.
+4. **What to skip:** kinds of roles you never want to see, such as engineering, sales or people management, and the industries you care about.
+5. **Your search profile.** Claude writes it from your resume. The PERFECT, STRONG and ADJACENT title lines decide which job titles the scanner keeps, so edit them until they read like the jobs you want.
+6. **Companies.** Pick ready-made groups, ask Claude to suggest companies that fit your resume, or add companies by name.
+7. **Your first scan.**
 
-Leave **"Also suggest companies that fit my resume"** ticked. Claude will suggest employers, the app checks which job board each one uses, and the clear matches are added to your list.
+You can run the setup again any time from Settings.
 
-Then click **⚡ ATS scan**.
+## Using it
+
+The main page shows today's jobs, best match first. Each job has a score out of 100 and a breakdown (role, skills, industry, level, location, pay). Click a job's title for its actions: open the posting, track your application, write a cover letter, tailor your resume, add notes or hide the company. **Save** and **Not for me** sit under each job.
+
+Everything else lives in **Settings**, top right.
 
 ## Getting the companies you want
 
-- **Add a company:** open Company Controls and type the company name, or paste a link to one of its job postings, into the finder. Then click Add next to the right match.
-- **Get more suggestions:** click ✦ Discover in Company Controls. Each run looks at a different slice of companies.
-- **Limit the scan to some industries:** use Search Preferences → Industry Filter.
-- **Choose which titles get through:** use Search Preferences → Role Focus. "My profile titles" uses your search profile. Design, Engineering, Marketing and other presets are also there.
+- **Add a company:** in Settings, open Companies and type the company name, or paste a link to one of its job postings. Then click Add next to the right match.
+- **Get more suggestions:** click Suggest more companies in Settings, Companies. Each run looks at a different slice of companies.
+- **Limit the scan to some industries:** use Settings, What you're looking for, Industries.
+- **Choose which titles get through:** use Settings, What you're looking for, Role focus. "My profile titles" uses your search profile. Design, Engineering, Marketing and other presets are also there.
 
 Workday-hosted job boards are currently blocked by Workday's bot protection. Employers that only post on Workday won't show up, so check those companies' career sites yourself.
 
-## Two search modes
+## Two ways to scan
 
-| Mode | What it does | Cost |
+| Button | What it does | Cost |
 |---|---|---|
-| **⚡ ATS scan** | Reads job boards directly for every tracked company, then has Claude score the new listings | A few cents |
-| **Search open roles →** | Also runs Claude web searches across job boards for companies you don't track yet | About $0.50 to $1 |
+| **Scan now** | Reads the job boards of every company you track, then has Claude score the new listings | A few cents |
+| **Also search the web** | Also asks Claude to search the web for jobs at companies you don't track yet | About 50 cents to $1 |
+
+Both can run once a day on their own: turn them on in Settings, Daily scan.
 
 ## Privacy
 

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title id="pageTitle">Job Finder</title>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&family=Big+Shoulders:wght@600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./styles.css">
 <script>
   (function() {
@@ -22,37 +22,114 @@
 
   <!-- Header -->
   <div class="header">
-    <div class="header-left">
+    <div class="topline">
       <div class="eyebrow" id="headerEyebrow">Job Finder</div>
-      <h1>Find your next<br><em>perfect role</em></h1>
-      <p class="header-sub" id="headerSub">Set up your profile to get started.</p>
+      <div class="topline-r">
+        <button id="themeToggle" class="plain-btn" onclick="toggleTheme()" title="Switch light and dark">Dark mode</button>
+        <button class="plain-btn" onclick="openSettings()">Settings</button>
+      </div>
     </div>
-    <!-- Auto-refresh -->
-    <div class="auto-panel">
-      <button id="themeToggle" class="theme-toggle" onclick="toggleTheme()" title="Toggle light/dark theme">🌙</button>
-      <span class="auto-label">Auto-refresh</span>
-      <label class="toggle-switch">
-        <input type="checkbox" id="autoToggle" onchange="toggleAuto()">
-        <span class="slider"></span>
-      </label>
-      <span class="auto-label">every 24 hrs</span>
-      <div class="auto-status" id="autoStatus">off</div>
-      <div class="countdown-bar" id="countdownBar"><div class="countdown-fill" id="countdownFill" style="width:100%"></div></div>
+    <h1 id="headerTitle">Your jobs</h1>
+    <p class="header-status" id="scanStatus"></p>
+    <p class="header-sub" id="headerSub">Set up your profile to get started. <button class="link-btn" onclick="openSettings()">Change</button></p>
+    <div class="scan-actions">
+      <button class="btn-primary" id="atsScanBtn" onclick="runSearch(false, true)" title="Reads every tracked company's job board and scores new jobs">Scan now</button>
+      <button class="btn-outline" id="goBtn" onclick="runSearch(false)" title="Also asks Claude to search the web for jobs at companies you don't track yet. Costs about 50 cents.">Also search the web</button>
+      <button class="btn-outline btn-stop" id="stopBtn" onclick="stopSearch()">Stop</button>
     </div>
   </div>
 
+  <!-- Progress log -->
+  <div id="progress-wrap">
+    <button id="progress-summary" onclick="toggleProgressLog()"></button>
+    <div id="progress-log"></div>
+  </div>
 
+  <!-- Results toolbar -->
+  <div class="results-toolbar" id="resultsToolbar" style="display:flex">
+    <div class="view-tabs">
+      <button class="view-tab active" id="tabAll" onclick="setView('all')">All <span class="tab-ct" id="ctAll"></span></button>
+      <button class="view-tab" id="tabNew" onclick="setView('new')">New <span class="tab-ct" id="ctNew"></span></button>
+      <button class="view-tab" id="tabFavs" onclick="setView('favorites')">Saved <span class="tab-ct" id="ctFavs"></span></button>
+      <button class="view-tab" id="tabApplied" onclick="setView('applied')">Applied <span class="tab-ct" id="ctApplied"></span></button>
+      <button class="view-tab" id="tabTracker" onclick="setView('tracker')">Pipeline <span class="tab-ct" id="ctTracker"></span></button>
+    </div>
+  </div>
+
+  <!-- Text search + source filter -->
+  <div class="filter-bar" id="filterBar" style="display:none;">
+    <input class="filter-search" id="filterSearch" type="text" placeholder="Find a title or company" oninput="setFilterText(this.value)">
+    <span id="srcChips"></span>
+    <div class="toolbar-right">
+      <select id="sortSelect" onchange="applyView()" class="auto-interval" style="font-size:10px;padding:3px 8px;" title="Sort results">
+        <option value="score">Best match first</option>
+        <option value="date">Newest first</option>
+        <option value="salary">Highest pay first</option>
+        <option value="company">Company A to Z</option>
+      </select>
+      <label class="hide-seen-label">
+        <input type="checkbox" id="hideSeenToggle" onchange="applyView()"> Hide jobs I've seen before
+      </label>
+      <button class="clear-btn" id="clearStaleBtn" onclick="clearStaleJobs()" title="Remove jobs older than 14 days">Clear old jobs</button>
+      <button class="clear-btn" onclick="clearDismissed()" title="Bring back jobs you marked Not for me">Undo Not for me</button>
+    </div>
+  </div>
+
+  <!-- Industry filter chips -->
+  <div class="ind-filter-row" id="indFilterRow"></div>
+
+  <!-- Active resume keyword bar -->
+  <div id="resumeKwBar" style="display:none;padding:4px 0 10px;font-family:'Source Sans 3',sans-serif;font-size:10px;line-height:2;"></div>
+
+  <!-- Follow-up banner -->
+  <div class="followup-banner" id="followupBanner">
+    <span class="followup-banner-lbl">⏰ Follow up due:</span>
+    <span id="followupItems"></span>
+  </div>
+
+  <!-- Results -->
+  <div id="results">
+    <div class="empty">
+      <div class="empty-icon">✦</div>
+      <div class="empty-h">Ready when you are.</div>
+      <div class="empty-s">Hit search to scan 50+ job boards and ATS systems, or toggle auto-refresh to check automatically every 24 hours.</div>
+    </div>
+  </div>
+
+  <div class="footnote" id="footnote" style="display:none">
+    <span id="footnoteSummary"></span> Pay comes from the posting when it lists one, otherwise from Glassdoor or Levels.fyi. Last updated <span id="searchTime"></span>.
+  </div>
+</div>
+
+<!-- Setup Wizard -->
+
+<div class="settings-scrim" id="settingsScrim" onclick="closeSettings()"></div>
+<aside class="settings-sheet" id="settingsSheet" aria-label="Settings">
+  <div class="sheet-top"><h2>Settings</h2><button class="plain-btn" onclick="closeSettings()">Close</button></div>
+  <div class="sheet-section">
+    <div class="sheet-label">Daily scan</div>
+    <div class="sheet-row">
+      <label class="toggle-switch"><input type="checkbox" id="atsAutoToggle" onchange="toggleATSAuto()"><span class="slider"></span></label>
+      <div><div>Scan my companies once a day</div><div class="sheet-help">Free, apart from a small cost to score new jobs. <span id="atsAutoStatus"></span></div></div>
+    </div>
+    <div class="sheet-row">
+      <label class="toggle-switch"><input type="checkbox" id="autoToggle" onchange="toggleAuto()"><span class="slider"></span></label>
+      <div><div>Also search the web once a day</div><div class="sheet-help">Starts a web search right away, then every 24 hours while this tab stays open. About 20 to 50 cents each time. <span id="autoStatus"></span></div></div>
+    </div>
+    <div class="countdown-bar" id="countdownBar"><div class="countdown-fill" id="countdownFill" style="width:100%"></div></div>
+  
+  </div>
   <!-- Profile config -->
   <div class="config">
     <div class="config-top" onclick="toggleCfg('profile')">
       <div class="config-left">
         <span class="panel-jack" id="jackProfile"></span>
-        <span class="cfg-label">Profile &amp; Resume</span>
+        <span class="cfg-label">Resume and profile</span>
         <span class="cfg-preview" id="cfgProfilePreview">Not set up yet: run the setup wizard</span>
       </div>
       <div style="display:flex;align-items:center;gap:8px;">
-        <button onclick="event.stopPropagation();showSetupWizard()" class="btn-util" title="Run setup wizard to regenerate search profile">⚙ setup wizard</button>
-        <span class="toggle-btn" id="togProfile">▾ edit</span>
+        
+        <span class="toggle-btn" id="togProfile">Edit</span>
       </div>
     </div>
     <div class="config-body" id="cfgProfile">
@@ -65,7 +142,7 @@
         <label id="resumeLabel">Focused resume: tailored to your target industries</label>
         <textarea id="resume" style="display:block" oninput="saveResumeEdits()"></textarea>
         <textarea id="resumeBroad" style="display:none" oninput="saveResumeEdits()"></textarea>
-        <div id="resumeAnalysisStatus" style="font-family:'IBM Plex Mono',monospace;font-size:10px;margin-top:6px;color:var(--muted);min-height:16px;"></div>
+        <div id="resumeAnalysisStatus" style="font-family:'Source Sans 3',sans-serif;font-size:10px;margin-top:6px;color:var(--muted);min-height:16px;"></div>
       </div>
       <div class="field" style="margin-top:0.75rem;border-top:1px solid var(--border);padding-top:0.75rem;">
         <label style="display:flex;align-items:center;gap:8px;">
@@ -84,10 +161,10 @@
     <div class="config-top" onclick="toggleCfg('prefs')">
       <div class="config-left">
         <span class="panel-jack live"></span>
-        <span class="cfg-label">Search Preferences</span>
-        <span class="cfg-preview">Location · Salary · Employer · Role focus · Industries</span>
+        <span class="cfg-label">What you're looking for</span>
+        <span class="cfg-preview">Where, pay, roles and industries</span>
       </div>
-      <span class="toggle-btn" id="togPrefs">▾ edit</span>
+      <span class="toggle-btn" id="togPrefs">Edit</span>
     </div>
     <div class="config-body" id="cfgPrefs">
       <div class="row2">
@@ -104,7 +181,7 @@
         <div class="field">
           <label id="minSalLabel">Min salary (USD/yr)</label>
           <div style="display:flex;gap:8px;align-items:center;">
-            <select id="currency" onchange="saveCurrency()" style="background:var(--surface2);border:1px solid var(--border2);border-radius:6px;color:var(--sub);font-family:'IBM Plex Mono',monospace;font-size:12px;padding:10px 8px;outline:none;cursor:pointer;flex-shrink:0;width:80px;">
+            <select id="currency" onchange="saveCurrency()" style="background:var(--surface2);border:1px solid var(--border2);border-radius:6px;color:var(--sub);font-family:'Source Sans 3',sans-serif;font-size:12px;padding:10px 8px;outline:none;cursor:pointer;flex-shrink:0;width:80px;">
               <option value="USD">USD</option>
               <option value="EUR">EUR</option>
               <option value="GBP">GBP</option>
@@ -113,7 +190,7 @@
             <input id="minSal" type="number" value="140000" step="5000" oninput="renderFilterChips()" style="flex:1;">
             <button id="saveSalBtn" onclick="saveMinSal()" class="btn-test" style="font-size:11px;flex-shrink:0;">Save</button>
           </div>
-          <div id="salSaveStatus" style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted);min-height:14px;margin-top:4px;"></div>
+          <div id="salSaveStatus" style="font-family:'Source Sans 3',sans-serif;font-size:10px;color:var(--muted);min-height:14px;margin-top:4px;"></div>
         </div>
       </div>
       <div id="generalPrefs" style="display:none">
@@ -139,15 +216,15 @@
         </div>
       </div>
       <div class="field" style="margin-top:0.5rem;">
-        <label>Current Employer <span class="opt-muted" style="margin-left:4px;">always excluded from results &amp; discovery</span></label>
+        <label>Where you work now <span class="opt-muted" style="margin-left:4px;">never shown or suggested</span></label>
         <input id="currentEmployer" type="text" placeholder="e.g. Acme Corp" oninput="saveCurrentEmployer();renderFilterChips()">
       </div>
       <div class="field" style="margin-top:0.75rem;border-top:1px solid var(--border);padding-top:0.75rem;">
-        <label style="margin-bottom:8px;display:block;">Role Focus <span class="opt-muted" style="margin-left:4px;">sets which job titles the ATS keyword filter matches</span></label>
+        <label style="margin-bottom:8px;display:block;">Role focus <span class="opt-muted" style="margin-left:4px;">which job titles the company scan keeps</span></label>
         <div id="rolePresetChips" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
       </div>
       <div class="field" style="margin-top:0.75rem;border-top:1px solid var(--border);padding-top:0.75rem;">
-        <label style="margin-bottom:8px;display:block;">Industry Filter <span class="opt-muted" style="margin-left:4px;">limit ATS scan to specific sectors · all scanned by default</span></label>
+        <label style="margin-bottom:8px;display:block;">Industries <span class="opt-muted" style="margin-left:4px;">limit the company scan to some industries; all by default</span></label>
         <div id="industryFilterChips" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
       </div>
     </div>
@@ -158,10 +235,10 @@
     <div class="config-top" onclick="toggleCfg('scoring')">
       <div class="config-left">
         <span class="panel-jack live"></span>
-        <span class="cfg-label">Scoring Weights</span>
-        <span class="cfg-preview" id="cfgScoringPreview">Role · Skills · Industry · Seniority · Location · Salary</span>
+        <span class="cfg-label">How jobs are scored</span>
+        <span class="cfg-preview" id="cfgScoringPreview">What counts most in a match</span>
       </div>
-      <span class="toggle-btn" id="togScoring">▾ edit</span>
+      <span class="toggle-btn" id="togScoring">Edit</span>
     </div>
     <div class="config-body" id="cfgScoring">
       <div class="sw-grid">
@@ -191,7 +268,7 @@
         </div>
       </div>
       <div class="opt-row" style="margin-top:0.25rem;">
-        <span class="opt-muted" style="flex:1;">0× = off · 1× = neutral · 2× = double. Re-scores instantly. "Reset" restores tuned defaults.</span>
+        <span class="opt-muted" style="flex:1;">0× turns a part off, 1× is normal, 2× counts it double. Jobs re-score right away.</span>
         <button onclick="resetWeights()" class="btn-util">Reset to defaults</button>
       </div>
       <div class="config-subsection">
@@ -260,31 +337,31 @@
     <div class="config-top" onclick="toggleCfg('companies')">
       <div class="config-left">
         <span class="panel-jack live"></span>
-        <span class="cfg-label">Company Controls</span>
-        <span class="cfg-preview">Blocklist &amp; ATS slug lookup</span>
+        <span class="cfg-label">Companies</span>
+        <span class="cfg-preview">Add companies to track, or hide ones you don't want</span>
       </div>
-      <span class="toggle-btn" id="togCompanies">▾ edit</span>
+      <span class="toggle-btn" id="togCompanies">Edit</span>
     </div>
     <div class="config-body" id="cfgCompanies">
       <div class="field">
-        <label>Company Slug Finder <span class="opt-muted" style="margin-left:4px;">check if a company is on Greenhouse / Lever / Ashby / Workable / Teamtailor / Recruitee / SmartRecruiters / Workday</span></label>
+        <label>Add a company <span class="opt-muted" style="margin-left:4px;">type a name and Job Finder looks for its job board</span></label>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <input type="text" id="slugFinderInput" placeholder="Company names, or paste a job's Apply link (comma-separated)" style="flex:1;min-width:180px;font-family:'IBM Plex Sans',sans-serif;font-size:13px;" onkeydown="if(event.key==='Enter')findCompanySlugs()">
-          <button onclick="findCompanySlugs()" class="btn-test" style="font-size:11px;">Find →</button>
-          <button id="discoverBtn" onclick="discoverCompanies()" class="btn-cl" style="padding:9px 16px;">✦ Discover →</button>
+          <input type="text" id="slugFinderInput" placeholder="Company names, or paste a job's Apply link (comma-separated)" style="flex:1;min-width:180px;font-family:'Source Sans 3',sans-serif;font-size:13px;" onkeydown="if(event.key==='Enter')findCompanySlugs()">
+          <button onclick="findCompanySlugs()" class="btn-test">Look up</button>
+          <button id="discoverBtn" onclick="discoverCompanies()" class="btn-cl" style="padding:9px 16px;">Suggest more companies</button>
         </div>
-        <div id="slugFinderResults" style="font-family:'IBM Plex Mono',monospace;font-size:11px;margin-top:8px;line-height:2;"></div>
+        <div id="slugFinderResults" style="font-family:'Source Sans 3',sans-serif;font-size:11px;margin-top:8px;line-height:2;"></div>
         <div id="savedSlugsList" style="margin-top:10px;"></div>
         <div style="margin-top:6px;">
-          <button onclick="const d=JSON.parse(localStorage.getItem('jf_dead_slugs')||'{}');const n=(d.gh?.length||0)+(d.lever?.length||0)+(d.ashby?.length||0);localStorage.removeItem('jf_dead_slugs');localStorage.removeItem('jf_bad_gh_slugs');document.getElementById('badSlugCount').textContent='';this.textContent='✓ cleared '+n+' dead slugs';this.style.color='var(--accent2)';setTimeout(()=>{this.textContent='clear dead slug cache';this.style.color=''},2500);" style="background:none;border:none;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px;">clear dead slug cache</button>
-          <span id="badSlugCount" style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);margin-left:6px;"></span>
-          <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);margin-left:12px;">·</span>
-          <button id="clearCacheBtn" onclick="clearProxyCache()" style="background:none;border:none;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px;margin-left:6px;">clear Workday cache</button>
-          <span id="cacheStatus" style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);margin-left:6px;"></span>
+          <button onclick="const d=JSON.parse(localStorage.getItem('jf_dead_slugs')||'{}');const n=(d.gh?.length||0)+(d.lever?.length||0)+(d.ashby?.length||0);localStorage.removeItem('jf_dead_slugs');localStorage.removeItem('jf_bad_gh_slugs');document.getElementById('badSlugCount').textContent='';this.textContent='✓ cleared '+n+' dead slugs';this.style.color='var(--accent2)';setTimeout(()=>{this.textContent='clear dead slug cache';this.style.color=''},2500);" style="background:none;border:none;font-family:'Source Sans 3',sans-serif;font-size:9px;color:var(--muted);cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px;">clear dead slug cache</button>
+          <span id="badSlugCount" style="font-family:'Source Sans 3',sans-serif;font-size:9px;color:var(--muted);margin-left:6px;"></span>
+          <span style="font-family:'Source Sans 3',sans-serif;font-size:9px;color:var(--muted);margin-left:12px;">·</span>
+          <button id="clearCacheBtn" onclick="clearProxyCache()" style="background:none;border:none;font-family:'Source Sans 3',sans-serif;font-size:9px;color:var(--muted);cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px;margin-left:6px;">clear Workday cache</button>
+          <span id="cacheStatus" style="font-family:'Source Sans 3',sans-serif;font-size:9px;color:var(--muted);margin-left:6px;"></span>
         </div>
       </div>
       <div class="field" style="margin-top:1rem;border-top:1px solid var(--border);padding-top:1rem;">
-        <label>Blocked Companies <span class="opt-muted" style="margin-left:4px;">one per line, permanently filtered from results</span></label>
+        <label>Hidden companies <span class="opt-muted" style="margin-left:4px;">one per line, never shown</span></label>
         <textarea id="blockedCompanies" style="min-height:70px;font-size:12px;" placeholder="e.g. Accenture&#10;IBM&#10;Deloitte" oninput="saveBlockedCompanies()"></textarea>
       </div>
     </div>
@@ -295,32 +372,79 @@
     <div class="config-top" onclick="toggleCfg('connection')">
       <div class="config-left">
         <span class="panel-jack" id="jackConnection"></span>
-        <span class="cfg-label">Connection</span>
-        <span class="cfg-preview">API key &amp; proxy</span>
+        <span class="cfg-label">Anthropic key</span>
+        <span class="cfg-preview">The key Job Finder uses to ask Claude</span>
       </div>
-      <span class="toggle-btn" id="togConnection">▾ edit</span>
+      <span class="toggle-btn" id="togConnection">Edit</span>
     </div>
     <div class="config-body" id="cfgConnection">
       <div class="field">
-        <label>Anthropic API Key <span class="opt-muted" style="margin-left:4px;color:var(--accent2);">saved in browser, survives file updates</span></label>
+        <label>Anthropic key <span class="opt-muted" style="margin-left:4px;">saved in this browser only</span></label>
         <div style="display:flex;gap:8px;align-items:center;">
           <input type="password" id="apiKeyInput" placeholder="sk-ant-..." style="flex:1;">
           <button onclick="toggleKeyVisible()" id="keyToggleBtn" class="btn-test" style="font-size:11px;">show</button>
           <button onclick="saveApiKey()" id="saveKeyBtn" class="btn-test" style="font-size:11px;">Save</button>
         </div>
-        <div id="keyStatus" style="font-family:'IBM Plex Mono',monospace;font-size:10px;margin-top:5px;color:var(--muted);"></div>
+        <div id="keyStatus" style="font-family:'Source Sans 3',sans-serif;font-size:10px;margin-top:5px;color:var(--muted);"></div>
       </div>
       <div class="field" style="margin-top:0.75rem;">
-        <label>Proxy URL <span class="opt-muted" style="margin-left:4px;">optional: Cloudflare Worker URL to avoid CORS key exposure</span></label>
+        <label>Proxy address <span class="opt-muted" style="margin-left:4px;">optional, leave blank unless you set one up</span></label>
         <div style="display:flex;gap:8px;align-items:center;">
-          <input type="text" id="proxyUrlInput" placeholder="https://your-worker.workers.dev" style="flex:1;font-family:'IBM Plex Mono',monospace;font-size:12px;">
+          <input type="text" id="proxyUrlInput" placeholder="https://your-worker.workers.dev" style="flex:1;font-family:'Source Sans 3',sans-serif;font-size:12px;">
           <button onclick="saveProxyUrl()" class="btn-test" style="font-size:11px;">Save</button>
         </div>
-        <div id="proxyStatus" style="font-family:'IBM Plex Mono',monospace;font-size:10px;margin-top:5px;color:var(--muted);"></div>
+        <div id="proxyStatus" style="font-family:'Source Sans 3',sans-serif;font-size:10px;margin-top:5px;color:var(--muted);"></div>
       </div>
     </div>
   </div>
 
+
+  <div class="sheet-section">
+    <div class="sheet-label">Scanning and filtering</div>
+  <div class="search-opts">
+    <div class="opt-row">
+      <span class="opt-label">Model for scoring and web search</span>
+      <select id="modelSelect" onchange="localStorage.setItem('jf_model',this.value)" class="auto-interval" style="font-size:10px;padding:3px 8px;">
+        <option value="claude-haiku-5-5" selected>Haiku 5.5, fastest and cheapest</option>
+        <option value="claude-haiku-4-5-20251001">Haiku 4.5, previous version</option>
+        <option value="claude-sonnet-4-6">Sonnet, better but pricier</option>
+        <option value="claude-opus-4-6">Opus, best and priciest</option>
+      </select>
+    </div>
+    <div class="opt-row">
+      <label class="inline-toggle">
+        <span class="opt-label">Double-check jobs that only list a city</span>
+        <label class="toggle-switch" style="flex-shrink:0;">
+          <input type="checkbox" id="verifyLocToggle">
+          <span class="slider"></span>
+        </label>
+        <span class="opt-muted">adds 5 to 10 cents a scan</span>
+      </label>
+      <div class="opt-sep"></div>
+      <label class="inline-toggle">
+        <span class="opt-label">Hide jobs scoring under</span>
+        <input type="range" id="scoreThreshold" min="0" max="90" step="5" value="0" oninput="updateScoreThreshold(this.value)" style="width:120px;accent-color:var(--accent);">
+        <span id="scoreThresholdVal" class="sw-val" style="min-width:18px;">0</span>
+      </label>
+      <span id="scoreThresholdNote" class="opt-muted"></span>
+      <div class="opt-sep"></div>
+      <label class="inline-toggle">
+        <span class="opt-label">Only show jobs posted in the last</span>
+        <select id="maxAgeSelect" onchange="applyView()" style="font-family:'Source Sans 3',sans-serif;font-size:10px;padding:2px 6px;background:var(--surface2);border:1px solid var(--border2);color:var(--text);border-radius:4px;">
+          <option value="0">any time</option>
+          <option value="7">7 days</option>
+          <option value="14">14 days</option>
+          <option value="30">30 days</option>
+          <option value="60">60 days</option>
+        </select>
+      </label>
+    </div>
+  </div>
+
+
+  </div>
+  <div class="sheet-section">
+    <div class="sheet-label">Where jobs come from</div>
   <!-- Kept in sync with the actual direct-fetch sources (server.js/main.js atsFetch) and AI-search
        targets (sharedFilters/startupSearch) -- this drifted out of sync with reality once before
        (same class of bug as the post-scan footnote, fixed earlier): several chips here (Indeed,
@@ -353,192 +477,74 @@
   <!-- Active filters (dynamically generated by renderFilterChips()) -->
   <div class="filter-row" id="filterChipRow"></div>
 
-  <!-- Search bar -->
-  <div class="search-bar">
-    <button class="btn-go" id="goBtn" onclick="runSearch(false)">Search open roles →</button>
-    <button class="btn-test" onclick="runSearch(true)" title="Load fake sample data (no API cost)">test UI</button>
-    <button class="btn-test" id="atsScanBtn" onclick="runSearch(false, true)" title="Directly scan 50+ ATS systems (no API cost)">⚡ ATS scan</button>
-    <button class="btn-stop" id="stopBtn" onclick="stopSearch()">✕ stop</button>
+
   </div>
-  <div class="search-opts">
-    <div class="opt-row">
-      <span class="cost-note">~$0.20–0.50 per full scan (Haiku, 4 web-search calls) + a one-time cost the first time new boards need AI scoring · ATS scan is free apart from AI scoring of new jobs · use "test UI" for layout</span>
-      <select id="modelSelect" onchange="localStorage.setItem('jf_model',this.value)" class="auto-interval" style="font-size:10px;padding:3px 8px;">
-        <option value="claude-haiku-5-5" selected>Haiku 5.5 (fastest · cheapest)</option>
-        <option value="claude-haiku-4-5-20251001">Haiku 4.5 (previous)</option>
-        <option value="claude-sonnet-4-6">Sonnet (best quality)</option>
-        <option value="claude-opus-4-6">Opus (most powerful)</option>
-      </select>
-    </div>
-    <div class="opt-row">
-      <label class="inline-toggle">
-        <span class="opt-label">⚡ ATS auto-scan (24h)</span>
-        <label class="toggle-switch" style="flex-shrink:0;">
-          <input type="checkbox" id="atsAutoToggle" onchange="toggleATSAuto()">
-          <span class="slider"></span>
-        </label>
-      </label>
-      <span id="atsAutoStatus" class="opt-muted"></span>
-      <div class="opt-divider"></div>
-      <label class="inline-toggle">
-        <span class="opt-label">verify city-only locations</span>
-        <label class="toggle-switch" style="flex-shrink:0;">
-          <input type="checkbox" id="verifyLocToggle">
-          <span class="slider"></span>
-        </label>
-        <span class="opt-muted">+$0.05–0.10</span>
-      </label>
-      <div class="opt-sep"></div>
-      <label class="inline-toggle">
-        <span class="opt-label">min score:</span>
-        <input type="range" id="scoreThreshold" min="0" max="90" step="5" value="0" oninput="updateScoreThreshold(this.value)" style="width:120px;accent-color:var(--accent);">
-        <span id="scoreThresholdVal" class="sw-val" style="min-width:18px;">0</span>
-      </label>
-      <span id="scoreThresholdNote" class="opt-muted"></span>
-      <div class="opt-sep"></div>
-      <label class="inline-toggle">
-        <span class="opt-label">posted within:</span>
-        <select id="maxAgeSelect" onchange="applyView()" style="font-family:'IBM Plex Mono',monospace;font-size:10px;padding:2px 6px;background:var(--surface2);border:1px solid var(--border2);color:var(--text);border-radius:4px;">
-          <option value="0">all time</option>
-          <option value="7">7 days</option>
-          <option value="14">14 days</option>
-          <option value="30">30 days</option>
-          <option value="60">60 days</option>
-        </select>
-      </label>
-    </div>
+  <div class="sheet-foot">
+    <button class="plain-btn" onclick="closeSettings();showSetupWizard()">Run setup again</button>
+    <button class="plain-btn" onclick="closeSettings();runSearch(true)">Load sample jobs</button>
   </div>
 
-  <!-- Progress log -->
-  <div id="progress-wrap">
-    <button id="progress-summary" onclick="toggleProgressLog()"></button>
-    <div id="progress-log"></div>
-  </div>
+</aside>
 
-  <!-- Results toolbar -->
-  <div class="results-toolbar" id="resultsToolbar" style="display:flex">
-    <div class="view-tabs">
-      <button class="view-tab active" id="tabAll" onclick="setView('all')">All <span class="tab-ct" id="ctAll"></span></button>
-      <button class="view-tab" id="tabNew" onclick="setView('new')">New <span class="tab-ct" id="ctNew"></span></button>
-      <button class="view-tab" id="tabFavs" onclick="setView('favorites')">★ Saved <span class="tab-ct" id="ctFavs"></span></button>
-      <button class="view-tab" id="tabApplied" onclick="setView('applied')">✓ Applied <span class="tab-ct" id="ctApplied"></span></button>
-      <button class="view-tab" id="tabTracker" onclick="setView('tracker')">Pipeline <span class="tab-ct" id="ctTracker"></span></button>
-    </div>
-    <div class="toolbar-right">
-      <select id="sortSelect" onchange="applyView()" class="auto-interval" style="font-size:10px;padding:3px 8px;" title="Sort results">
-        <option value="score">Score ↓</option>
-        <option value="date">Newest first</option>
-        <option value="salary">Salary ↓</option>
-        <option value="company">Company A–Z</option>
-      </select>
-      <label class="hide-seen-label">
-        <input type="checkbox" id="hideSeenToggle" onchange="applyView()"> hide seen
-      </label>
-      <button class="clear-btn" id="clearStaleBtn" onclick="clearStaleJobs()" title="Remove jobs older than 14 days from the pool">clear stale</button>
-      <button class="clear-btn" onclick="clearDismissed()" title="Restore dismissed jobs">restore dismissed</button>
-    </div>
-  </div>
-
-  <!-- Text search + source filter -->
-  <div class="filter-bar" id="filterBar" style="display:none;">
-    <input class="filter-search" id="filterSearch" type="text" placeholder="search title, company, industry…" oninput="setFilterText(this.value)">
-    <span id="srcChips"></span>
-  </div>
-
-  <!-- Industry filter chips -->
-  <div class="ind-filter-row" id="indFilterRow"></div>
-
-  <!-- Active resume keyword bar -->
-  <div id="resumeKwBar" style="display:none;padding:4px 0 10px;font-family:'IBM Plex Mono',monospace;font-size:10px;line-height:2;"></div>
-
-  <!-- Follow-up banner -->
-  <div class="followup-banner" id="followupBanner">
-    <span class="followup-banner-lbl">⏰ Follow up due:</span>
-    <span id="followupItems"></span>
-  </div>
-
-  <!-- Results -->
-  <div id="results">
-    <div class="empty">
-      <div class="empty-icon">✦</div>
-      <div class="empty-h">Ready when you are.</div>
-      <div class="empty-s">Hit search to scan 50+ job boards and ATS systems, or toggle auto-refresh to check automatically every 24 hours.</div>
-    </div>
-  </div>
-
-  <div class="footnote" id="footnote" style="display:none">
-    <span id="footnoteSummary">Results from parallel AI searches plus direct ATS scans across Greenhouse, Lever, Ashby, Workable, Teamtailor, Recruitee, SmartRecruiters, Personio, Workday, BambooHR, Breezy HR, Remotive, RemoteOK, We Work Remotely, Rostr, Jobicy, Himalayas, and Hacker News.</span> Industry weighting follows your priority list; the home-area / remote filter is applied at every ATS source. Salary from postings, Glassdoor, or Levels.fyi.<br>Last updated: <span id="searchTime"></span>
-  </div>
-</div>
-
-<!-- Setup Wizard -->
 <div id="setupWizard" style="display:none">
   <div class="wiz-box">
-    <button class="wiz-close" onclick="closeSetupWizard()" title="Close">✕</button>
-    <div class="wiz-progress"><div class="wiz-bar" id="wizBar" style="width:25%"></div></div>
+    <button class="wiz-close" onclick="closeSetupWizard()" title="Close (your progress is saved)">✕</button>
+    <div class="wiz-progress"><div class="wiz-bar" id="wizBar" style="width:14%"></div></div>
+    <div class="wiz-steps" id="wizSteps"></div>
 
+    <!-- 1: API key -->
     <div class="wiz-step" id="wStep1">
-      <div class="wiz-eye">Step 1 of 4</div>
+      <div class="wiz-eye">Step 1 of 7</div>
       <h2>Let's set up your search</h2>
-      <p>Your API key stays in your browser and is only used to call Claude directly. It's never sent anywhere else.</p>
+      <p>Job Finder reads job boards directly and uses Claude to score each listing against your resume. That needs an Anthropic API key. A daily scan usually costs a few cents.</p>
+      <ol class="wiz-howto">
+        <li>Open <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com, API keys</a> and sign in or create an account.</li>
+        <li>Under <b>Plans &amp; Billing</b>, add a few dollars of credit. $5 lasts most people months.</li>
+        <li>Click <b>Create key</b>, copy it, and paste it below.</li>
+      </ol>
       <div class="wiz-field">
         <label>Anthropic API key</label>
-        <input type="password" id="wApiKey" placeholder="sk-ant-...">
+        <div style="display:flex;gap:8px;">
+          <input type="password" id="wApiKey" placeholder="sk-ant-..." style="flex:1" oninput="document.getElementById('wKeyStatus').textContent=''">
+          <button class="wiz-btn" id="wKeyTest" onclick="wizTestKey()">Check key</button>
+        </div>
+        <div class="wiz-status" id="wKeyStatus"></div>
       </div>
+      <p class="wiz-note">The key is stored only in this browser and is only ever sent to Anthropic.</p>
       <div class="wiz-footer">
-        <span class="wiz-skip" onclick="closeSetupWizard()">Skip for now</span>
-        <button class="wiz-btn wiz-btn-primary" onclick="wizardStep(2)">Next →</button>
+        <span class="wiz-skip" onclick="closeSetupWizard()">I'll do this later</span>
+        <button class="wiz-btn wiz-btn-primary" onclick="wizNext(1)">Next</button>
       </div>
     </div>
 
+    <!-- 2: Resume -->
     <div class="wiz-step" id="wStep2" style="display:none">
-      <div class="wiz-eye">Step 2 of 4</div>
-      <h2>Paste your resume</h2>
-      <p>Used to generate your search profile: the titles, skills, and industries the tool searches and scores for.</p>
+      <div class="wiz-eye">Step 2 of 7</div>
+      <h2>Add your resume</h2>
+      <p>Your resume is used to work out which job titles to look for and to score how well each job fits. Upload a PDF or text file, or paste the text.</p>
+      <div class="wiz-drop" id="wDrop" onclick="document.getElementById('wResumeFile').click()" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="event.preventDefault();this.classList.remove('over');wizResumeFile(event.dataTransfer.files[0])">
+        <b>Drop your resume here</b> or click to choose a file<br><span>PDF, TXT or MD. For Word files, save as PDF first.</span>
+        <input type="file" id="wResumeFile" accept=".pdf,.txt,.md,application/pdf,text/plain" style="display:none" onchange="wizResumeFile(this.files[0])">
+      </div>
+      <div class="wiz-status" id="wResumeStatus"></div>
       <div class="wiz-field">
-        <label>Resume</label>
-        <textarea id="wResume" placeholder="Paste your resume text here..."></textarea>
+        <label>Resume text</label>
+        <textarea id="wResume" placeholder="…or paste your resume text here"></textarea>
       </div>
       <div class="wiz-footer">
         <button class="wiz-btn" onclick="wizardStep(1)">← Back</button>
-        <button class="wiz-btn wiz-btn-primary" onclick="wizardStep(3)">Next →</button>
+        <button class="wiz-btn wiz-btn-primary" onclick="wizNext(2)">Next</button>
       </div>
     </div>
 
+    <!-- 3: Location & pay -->
     <div class="wiz-step" id="wStep3" style="display:none">
-      <div class="wiz-eye">Step 3 of 4</div>
-      <h2>Your preferences</h2>
-      <p>These guide scoring. They're editable later in the config section.</p>
-      <div class="wiz-grid2">
-        <div class="wiz-field">
-          <label>Home area (for hybrid / on-site)</label>
-          <input type="text" id="wLocation" placeholder="e.g. Chicago, Evanston, Oak Park — or leave blank for remote only">
-        </div>
-        <div class="wiz-field">
-          <label>Min salary (USD/yr)</label>
-          <input type="number" id="wSalary" placeholder="140000">
-        </div>
-      </div>
+      <div class="wiz-eye">Step 3 of 7</div>
+      <h2>Where and for how much?</h2>
+      <p>Remote jobs are always included. Add your home area if hybrid or in-office jobs nearby are OK too.</p>
       <div class="wiz-field">
-        <label>Target industries (optional)</label>
-        <div class="wiz-industries" id="wIndustries">
-          <label class="wiz-ind"><input type="checkbox" value="Music"> Music</label>
-          <label class="wiz-ind"><input type="checkbox" value="Gaming"> Gaming</label>
-          <label class="wiz-ind"><input type="checkbox" value="Sports"> Sports</label>
-          <label class="wiz-ind"><input type="checkbox" value="Entertainment &amp; Streaming"> Entertainment &amp; Streaming</label>
-          <label class="wiz-ind"><input type="checkbox" value="AI / ML"> AI / ML</label>
-          <label class="wiz-ind"><input type="checkbox" value="Search &amp; Discovery"> Search &amp; Discovery</label>
-          <label class="wiz-ind"><input type="checkbox" value="Social &amp; Creator Economy"> Social &amp; Creator Economy</label>
-          <label class="wiz-ind"><input type="checkbox" value="Publishing &amp; Media"> Publishing &amp; Media</label>
-          <label class="wiz-ind"><input type="checkbox" value="Podcast / Audio"> Podcast / Audio</label>
-          <label class="wiz-ind"><input type="checkbox" value="Health &amp; Wellness Tech"> Health &amp; Wellness Tech</label>
-          <label class="wiz-ind"><input type="checkbox" value="Nonprofit"> Nonprofit</label>
-          <label class="wiz-ind"><input type="checkbox" value="EdTech &amp; Language Learning"> EdTech &amp; Language Learning</label>
-          <label class="wiz-ind"><input type="checkbox" value="Legal Tech"> Legal Tech</label>
-          <label class="wiz-ind"><input type="checkbox" value="Financial Data"> Financial Data</label>
-          <label class="wiz-ind"><input type="checkbox" value="Food/Media"> Food/Media</label>
-          <label class="wiz-ind"><input type="checkbox" value="University"> University</label>
-        </div>
+        <label>Home area: city and nearby towns, comma-separated (optional)</label>
+        <input type="text" id="wLocation" placeholder="e.g. Chicago, Evanston, Oak Park. Leave blank for remote only">
       </div>
       <div class="wiz-grid2">
         <div class="wiz-field">
@@ -552,35 +558,112 @@
           </select>
         </div>
         <div class="wiz-field">
-          <label>Current employer (always hidden)</label>
-          <input type="text" id="wEmployer" placeholder="optional">
+          <label>Minimum salary (USD/yr)</label>
+          <input type="number" id="wSalary" placeholder="100000" step="5000">
         </div>
       </div>
       <div class="wiz-field">
-        <label>Never show me</label>
-        <div class="wiz-industries" id="wExclusions"></div>
+        <label>Current employer (its jobs are always hidden, optional)</label>
+        <input type="text" id="wEmployer" placeholder="optional">
       </div>
       <div class="wiz-footer">
         <button class="wiz-btn" onclick="wizardStep(2)">← Back</button>
-        <button class="wiz-btn wiz-btn-primary" id="wGenBtn" onclick="generateProfileSummary()">Generate My Profile →</button>
+        <button class="wiz-btn wiz-btn-primary" onclick="wizNext(3)">Next</button>
+      </div>
+    </div>
+
+    <!-- 4: Exclusions & industries -->
+    <div class="wiz-step" id="wStep4" style="display:none">
+      <div class="wiz-eye">Step 4 of 7</div>
+      <h2>What should we leave out?</h2>
+      <p>Tick anything you never want to see. These jobs are filtered out or scored low. You can change this any time under Search Preferences.</p>
+      <div class="wiz-industries" id="wExclusions"></div>
+      <div class="wiz-field">
+        <label>Industries you're most interested in (optional, helps Claude write your profile)</label>
+        <div class="wiz-industries" id="wIndustries">
+          <label class="wiz-ind"><input type="checkbox" value="Music &amp; Audio"> Music &amp; audio</label>
+          <label class="wiz-ind"><input type="checkbox" value="Gaming"> Gaming</label>
+          <label class="wiz-ind"><input type="checkbox" value="Sports"> Sports</label>
+          <label class="wiz-ind"><input type="checkbox" value="Film, TV &amp; Streaming"> Film, TV &amp; streaming</label>
+          <label class="wiz-ind"><input type="checkbox" value="Publishing &amp; News"> Publishing &amp; news</label>
+          <label class="wiz-ind"><input type="checkbox" value="AI / ML"> AI / ML</label>
+          <label class="wiz-ind"><input type="checkbox" value="SaaS &amp; B2B Software"> SaaS &amp; B2B software</label>
+          <label class="wiz-ind"><input type="checkbox" value="Fintech"> Fintech</label>
+          <label class="wiz-ind"><input type="checkbox" value="E-commerce &amp; Retail"> E-commerce &amp; retail</label>
+          <label class="wiz-ind"><input type="checkbox" value="Health Tech"> Health tech</label>
+          <label class="wiz-ind"><input type="checkbox" value="Education &amp; EdTech"> Education &amp; edtech</label>
+          <label class="wiz-ind"><input type="checkbox" value="Climate &amp; Energy"> Climate &amp; energy</label>
+          <label class="wiz-ind"><input type="checkbox" value="Social &amp; Creator Economy"> Social &amp; creator economy</label>
+          <label class="wiz-ind"><input type="checkbox" value="Nonprofit &amp; Public Interest"> Nonprofit &amp; public interest</label>
+        </div>
+      </div>
+      <div class="wiz-footer">
+        <button class="wiz-btn" onclick="wizardStep(3)">← Back</button>
+        <button class="wiz-btn wiz-btn-primary" id="wGenBtn" onclick="generateProfileSummary()">Write my search profile</button>
       </div>
       <div class="wiz-status" id="wGenStatus"></div>
     </div>
 
-    <div class="wiz-step" id="wStep4" style="display:none">
-      <div class="wiz-eye">Step 4 of 4</div>
-      <h2>Review your profile</h2>
-      <p>This is what the tool uses to search and score listings. Edit anything that doesn't look right.</p>
+    <!-- 5: Profile review -->
+    <div class="wiz-step" id="wStep5" style="display:none">
+      <div class="wiz-eye">Step 5 of 7</div>
+      <h2>Check your search profile</h2>
+      <p>Claude wrote this from your resume. The title lines matter most. Jobs whose titles match <b>PERFECT</b>, <b>STRONG</b> or <b>ADJACENT</b> titles get through the filter and score highest. Add titles you'd apply for and remove ones you wouldn't.</p>
       <div class="wiz-field">
         <label>Search profile</label>
-        <textarea id="wSummaryPreview"></textarea>
+        <textarea id="wSummaryPreview" style="min-height:220px"></textarea>
       </div>
       <div class="wiz-footer">
-        <button class="wiz-btn" onclick="wizardStep(3)">← Back</button>
-        <button class="wiz-btn wiz-btn-primary" onclick="saveProfileAndClose()">Save &amp; start searching</button>
+        <button class="wiz-btn" onclick="wizardStep(4)">← Back</button>
+        <button class="wiz-btn wiz-btn-primary" onclick="wizSaveProfile()">Looks good</button>
       </div>
-      <div class="wiz-field" style="margin-top:10px;">
-        <label class="wiz-ind"><input type="checkbox" id="wDiscover" checked> Also suggest companies that fit my resume and add the ones with job boards to my list (about a minute)</label>
+    </div>
+
+    <!-- 6: Companies -->
+    <div class="wiz-step" id="wStep6" style="display:none">
+      <div class="wiz-eye">Step 6 of 7</div>
+      <h2>Pick the companies to scan</h2>
+      <p>Job Finder already tracks <b id="wTrackedCount">hundreds of</b> companies. Leave the industry boxes empty to scan all of them, or tick some to focus on those industries. Then let Claude suggest more companies that fit your resume.</p>
+      <div class="wiz-field">
+        <label>Focus on these industries (optional; companies you add are always scanned)</label>
+        <div class="wiz-industries" id="wPacks"></div>
+      </div>
+      <div class="wiz-field">
+        <label>Companies picked for you</label>
+        <button class="wiz-btn" id="wSuggestBtn" onclick="wizSuggestCompanies()">Suggest companies for me (about a minute)</button>
+        <div class="wiz-status" id="wSuggestStatus"></div>
+        <div id="wSuggestList" class="wiz-suggest"></div>
+        <div id="wSuggestRaw" style="display:none"></div>
+      </div>
+      <div class="wiz-field">
+        <label>Add a specific company (name or a link to one of its job postings)</label>
+        <div style="display:flex;gap:8px;">
+          <input type="text" id="wAddCompany" placeholder="e.g. Duolingo, or https://jobs.lever.co/…" style="flex:1" onkeydown="if(event.key==='Enter')wizAddCompany()">
+          <button class="wiz-btn" onclick="wizAddCompany()">Find</button>
+        </div>
+        <div class="wiz-status" id="wAddStatus"></div>
+      </div>
+      <div class="wiz-footer">
+        <button class="wiz-btn" onclick="wizardStep(5)">← Back</button>
+        <button class="wiz-btn wiz-btn-primary" onclick="wizFinishCompanies()">Next</button>
+      </div>
+    </div>
+
+    <!-- 7: Done -->
+    <div class="wiz-step" id="wStep7" style="display:none">
+      <div class="wiz-eye">Step 7 of 7</div>
+      <h2>You're all set</h2>
+      <div class="wiz-summary" id="wSummary"></div>
+      <p>The first scan reads every tracked job board and has Claude score the new listings. It takes a few minutes and usually costs under 50 cents. Later scans only score new jobs, so they're faster and cheaper.</p>
+      <ul class="wiz-tips">
+        <li><b>⚡ ATS scan</b> is the everyday scan. <b>Search open roles</b> also runs Claude web searches for companies you don't track yet (about $0.50 to $1).</li>
+        <li>Mark jobs <b>✕ not interested</b> or <b>☆ save</b> to keep your list tidy. The reason you give helps you spot patterns.</li>
+        <li>Run this setup again any time with <b>⚙ setup wizard</b> under Profile &amp; Resume.</li>
+      </ul>
+      <div class="wiz-footer">
+        <button class="wiz-btn" onclick="wizardStep(6)">← Back</button>
+        <span class="wiz-skip" onclick="closeSetupWizard()">Close, I'll scan later</span>
+        <button class="wiz-btn wiz-btn-primary" onclick="wizRunFirstScan()">Run my first scan</button>
       </div>
     </div>
   </div>

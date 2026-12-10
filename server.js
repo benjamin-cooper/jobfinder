@@ -914,6 +914,11 @@ const server = http.createServer(async (req, res) => {
       try {
         const fu = new URL(r.url), ou = new URL(target);
         if (r.redirected && ou.pathname.replace(/\/+$/, '') !== '' && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/?|jobs\/?|careers\/?|opportunities\/?|openings\/?)?$/i.test(fu.pathname)) effStatus = 404;
+        // Redirected up to its own board (ats.rippling.com/co/jobs/<id> -> /co/jobs?rr_message=job_not_found), or the
+        // new address says the job wasn't found: the posting is gone even though the board page answers 200.
+        const op = ou.pathname.replace(/\/+$/, ''), fp = fu.pathname.replace(/\/+$/, '');
+        if (r.redirected && fu.host === ou.host && fp.length < op.length && op.startsWith(fp + '/')) effStatus = 404;
+        if (r.redirected && /not.?found|no.?longer|expired|closed|error=true/i.test(fu.search)) effStatus = 404;
       } catch { /* keep the real status */ }
       const data = JSON.stringify({ status: effStatus, bodyText });
       proxyCache.set(cacheKey, { data, ts: Date.now() });

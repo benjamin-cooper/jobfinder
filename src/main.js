@@ -212,7 +212,7 @@ function industryScoreByRank(rank) { return _IND_RANK_SCORES[Math.min(rank, _IND
 const ROLE_PRESETS = {
   'content-ops': {
     label: 'Content Ops / Data Quality',
-    kwRe: /quality|curation|curator\b|content.op|llm|ai.eval|personali|recommendation|metadata|annotat|labeling|ontology|trust.and.safety|catalog|data.anal|product.anal|product.qual|program.manag|operations.manag|ops.manag|search.qual|relevance.anal|relevance.spec|relevance.eng|search.relev|taxonomy|knowledge.graph|editorial|content.integr|content.policy|integrity.anal|eval.spec|insights.manag|insights.{1,20}anal|consumer.insight|product.insight|market.insight|audience.insight|search.engine|information.arch|discovery.qual|feed.qual|ranking.qual|experimentation.anal|ab.test|ai.train|ai.quality|ai.govern|responsible.ai|knowledge.manag|content.review|data.ops|digital.op|curatorial|eval.lead|rlhf|moderat|playlist|data.govern|data.steward|evaluat|classif|red.team|fact.check|quality.assur|rights.manag|locali|transcri|ground.truth|benchmark|product.manag|content.lead|content.spec|content.coord|search.spec|knowledge.base|data.catalog|content.audit|content.strat|model.eval|safety.eval|ai.safety|data.observ|content.mod|semantic.search|rerank|vector.search|intent.classif|data.valid|content.anal|dataset.manag|music.metadata|music.data|audio.metadata|media.metadata|music.catalog|audio.catalog|media.catalog|corpus|content.discover|search.operations|data.tagging|nlp.anal|nlp.spec|nlp.qual|product.ops|signal.qual|feature.qual|ml.qual|ai.content|human.eval|human.feedback|label.qual|label.manag|data.enrichment|data.integr|data.hygiene|content.classif|asset.manag|digital.asset|content.perform|performance.anal|performance.strateg|content.impact|copyright.anal|rights.anal|royalt|\ba\s*&\s*r\b|\bjudge\b|rubric|inter.annotator/i,
+    kwRe: /trust.{1,5}safety|data.op(s|eration)|analyst.{0,40}\b(analytics|insights)\b|analytics.{1,5}insights|quality|curation|curator\b|content.op|llm|ai.eval|personali|recommendation|metadata|annotat|labeling|ontology|trust.and.safety|catalog|data.anal|product.anal|product.qual|program.manag|operations.manag|ops.manag|search.qual|relevance.anal|relevance.spec|relevance.eng|search.relev|taxonomy|knowledge.graph|editorial|content.integr|content.policy|integrity.anal|eval.spec|insights.manag|insights.{1,20}anal|consumer.insight|product.insight|market.insight|audience.insight|search.engine|information.arch|discovery.qual|feed.qual|ranking.qual|experimentation.anal|ab.test|ai.train|ai.quality|ai.govern|responsible.ai|knowledge.manag|content.review|data.ops|digital.op|curatorial|eval.lead|rlhf|moderat|playlist|data.govern|data.steward|evaluat|classif|red.team|fact.check|quality.assur|rights.manag|locali|transcri|ground.truth|benchmark|product.manag|content.lead|content.spec|content.coord|search.spec|knowledge.base|data.catalog|content.audit|content.strat|model.eval|safety.eval|ai.safety|data.observ|content.mod|semantic.search|rerank|vector.search|intent.classif|data.valid|content.anal|dataset.manag|music.metadata|music.data|audio.metadata|media.metadata|music.catalog|audio.catalog|media.catalog|corpus|content.discover|search.operations|data.tagging|nlp.anal|nlp.spec|nlp.qual|product.ops|signal.qual|feature.qual|ml.qual|ai.content|human.eval|human.feedback|label.qual|label.manag|data.enrichment|data.integr|data.hygiene|content.classif|asset.manag|digital.asset|content.perform|performance.anal|performance.strateg|content.impact|copyright.anal|rights.anal|royalt|\ba\s*&\s*r\b|\bjudge\b|rubric|inter.annotator/i,
   },
   'editorial': {
     label: 'Editorial / Writing',
@@ -220,7 +220,7 @@ const ROLE_PRESETS = {
   },
   'data-science': {
     label: 'Data Science / Analytics',
-    kwRe: /data.sci|data.anal|business.anal|product.anal|analytics.eng|bi.anal|intelligence.anal|insights.{1,20}anal|consumer.insight|market.insight|audience.insight|growth.anal|revenue.anal|financial.anal|ops.anal|customer.anal|experimentation.anal|ab.test|a\/b.test|statistical.anal|quant.anal|data.visual|analytics.manag|analytics.lead|head.of.data|data.manag|data.strateg|predictive.anal|behavioral.anal|performance.anal|measurement.anal|attribution.anal|research.anal|quantitative.res|risk.anal|fraud.anal|data.sci.manag|analytics.dir|data.platform.anal|data.report|reporting.anal|kpi|dashboard|sql.anal|python.anal|ml.anal|machine.learn.anal|data.model|feature.engineer/i,
+    kwRe: /analyst.{0,40}\b(analytics|insights)\b|analytics.{1,5}insights|data.op(s|eration)|data.sci|data.anal|business.anal|product.anal|analytics.eng|bi.anal|intelligence.anal|insights.{1,20}anal|consumer.insight|market.insight|audience.insight|growth.anal|revenue.anal|financial.anal|ops.anal|customer.anal|experimentation.anal|ab.test|a\/b.test|statistical.anal|quant.anal|data.visual|analytics.manag|analytics.lead|head.of.data|data.manag|data.strateg|predictive.anal|behavioral.anal|performance.anal|measurement.anal|attribution.anal|research.anal|quantitative.res|risk.anal|fraud.anal|data.sci.manag|analytics.dir|data.platform.anal|data.report|reporting.anal|kpi|dashboard|sql.anal|python.anal|ml.anal|machine.learn.anal|data.model|feature.engineer/i,
   },
   'product': {
     label: 'Product Management',
@@ -309,7 +309,10 @@ function filterSlugsByIndustry(arr) {
   const active = getActiveIndustries();
   if (!active.length) return arr;
   const allowed = new Set(active.flatMap(ind => INDUSTRY_GROUPS[ind] || []));
-  return arr.filter(([name]) => allowed.has(name));
+  // Companies the user added themselves are always scanned, whatever industries are picked
+  let mine = new Set();
+  try { mine = new Set(Object.values(JSON.parse(localStorage.getItem('jf_custom_slugs') || '{}')).flat().map(e => Array.isArray(e) ? e[0] : e)); } catch {}
+  return arr.filter(([name]) => allowed.has(name) || mine.has(name));
 }
 
 function renderScanIndustryFilter() {
@@ -487,6 +490,8 @@ async function _fetchRetry(url, opts, tries = 3) {
   }
   return last;
 }
+// Haiku 5.5 can put a thinking block before the answer, so never read content[0] blindly.
+const _respText = data => (data?.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
 async function anthroFetch(bodyObj, signal) {
   if (_creditsLow) return new Response(JSON.stringify({ error: { type: 'billing', message: 'credit balance too low (calls paused until page reload)' } }), { status: 400, headers: { 'Content-Type': 'application/json' } });
   let body = bodyObj;
@@ -649,6 +654,8 @@ async function verifyCompanySlugs(names, out) {
   const atsColor = { Greenhouse: 'var(--accent2)', Lever: 'var(--accent)', Ashby: 'var(--info)', Workable: '#c084fc', Teamtailor: '#fb923c', Recruitee: '#34d399', SmartRecruiters: '#f97316', Workday: '#0875e1' };
   const byName = {};
   allResults.forEach(r => { (byName[r.name] = byName[r.name] || []).push(r); });
+  // SmartRecruiters answers for any slug, so its empty boards are noise once a real board has turned up
+  for (const n of Object.keys(byName)) if (byName[n].some(r => r.count > 0)) byName[n] = byName[n].filter(r => r.count > 0 || r.ats !== 'SmartRecruiters');
   out.innerHTML = Object.entries(byName).map(([name, rows]) =>
     `<div style="margin-bottom:8px;">
       <div style="color:var(--sub);font-size:10px;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:3px;">${escapeHtml(name)}</div>
@@ -658,8 +665,8 @@ async function verifyCompanySlugs(names, out) {
           <span style="color:var(--text);">${escapeHtml(r.slug)}</span>
           <span style="color:var(--muted)">${r.count} job${r.count !== 1 ? 's' : ''}</span>
           ${r.ats === 'Workday'
-            ? `<button onclick="addWorkdaySlugToList('${escapeHtml(name)}','${escapeHtml(r._wdTenant)}','${escapeHtml(r._wdBoard)}',${r._wdNum},this)" style="font-family:'IBM Plex Mono',monospace;font-size:10px;padding:2px 8px;border-radius:4px;border:1px solid var(--border2);background:var(--surface2);color:#0875e1;cursor:pointer;">+ Add</button>`
-            : `<button onclick="addSlugToList('${escapeHtml(r.ats)}','${escapeHtml(name)}','${escapeHtml(r.slug)}',this)" style="font-family:'IBM Plex Mono',monospace;font-size:10px;padding:2px 8px;border-radius:4px;border:1px solid var(--border2);background:var(--surface2);color:var(--accent);cursor:pointer;">+ Add</button>`
+            ? `<button onclick="addWorkdaySlugToList('${escapeHtml(name)}','${escapeHtml(r._wdTenant)}','${escapeHtml(r._wdBoard)}',${r._wdNum},this)" style="font-family:'Source Sans 3',sans-serif;font-size:10px;padding:2px 8px;border-radius:4px;border:1px solid var(--border2);background:var(--surface2);color:#0875e1;cursor:pointer;">+ Add</button>`
+            : `<button onclick="addSlugToList('${escapeHtml(r.ats)}','${escapeHtml(name)}','${escapeHtml(r.slug)}',this)" style="font-family:'Source Sans 3',sans-serif;font-size:10px;padding:2px 8px;border-radius:4px;border:1px solid var(--border2);background:var(--surface2);color:var(--accent);cursor:pointer;">+ Add</button>`
           }
         </div>`
       ).join('')}
@@ -694,10 +701,10 @@ function companyNameFromJobUrl(u) {
   return { name: slug.replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) };
 }
 
-async function findCompanySlugs() {
-  const raw = (document.getElementById('slugFinderInput')?.value || '').trim();
+async function findCompanySlugs(inputId = 'slugFinderInput', outId = 'slugFinderResults') {
+  const raw = (document.getElementById(inputId)?.value || '').trim();
   if (!raw) return;
-  const out = document.getElementById('slugFinderResults');
+  const out = document.getElementById(outId);
   const names = [], linkErrors = [];
   for (const part of raw.split(/[,\n]+/).map(s => s.trim()).filter(Boolean)) {
     if (/^https?:\/\//i.test(part)) {
@@ -715,14 +722,15 @@ async function findCompanySlugs() {
   if (linkErrors.length) out.insertAdjacentHTML('beforeend', linkErrors.map(e => '<div style="color:var(--danger);margin-top:6px;">' + e + '</div>').join(''));
 }
 
-async function discoverCompanies() {
+async function discoverCompanies({ btnId = 'discoverBtn', outId = 'slugFinderResults', btnLabel = 'Suggest more companies' } = {}) {
+  _lastVerifyResults = [];
   const apiKey = getKey();
   if (!apiKey) { alert('API key required for company discovery'); return; }
   const resumeText = (document.getElementById('resume')?.value || '').trim();
   if (!resumeText) { alert('Please add your resume first'); return; }
 
-  const btn = document.getElementById('discoverBtn');
-  const out = document.getElementById('slugFinderResults');
+  const btn = document.getElementById(btnId);
+  const out = document.getElementById(outId);
   if (btn) { btn.disabled = true; btn.textContent = 'Asking Claude…'; }
   out.innerHTML = '<span style="color:var(--muted)">Asking Claude to suggest companies…</span>';
 
@@ -808,13 +816,16 @@ ${resumeText.slice(0, 1200)}`;
   // occasionally responds with a stray preamble or drops the array on one attempt, but succeeds
   // on a retry with the identical prompt. Try twice before giving up.
   const fetchAndParse = async () => {
-    const res = await anthroFetch({ model: HAIKU_DEFAULT, max_tokens: 1200, messages: [{ role: 'user', content: prompt }] });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const res = await anthroFetch({ model: HAIKU_DEFAULT, max_tokens: 3000, messages: [{ role: 'user', content: prompt }] });
+    if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e?.error?.message || `HTTP ${res.status}`); }
     const data = await res.json();
-    const text = data.content?.[0]?.text || '';
+    const text = _respText(data);
     const m = text.match(/\[[\s\S]*\]/);
-    if (!m) throw new Error('No JSON array in response');
-    return JSON.parse(m[0]);
+    if (m) return JSON.parse(m[0]);
+    // Reply cut off mid-list: keep every complete "name" before the cut.
+    const start = text.indexOf('[');
+    if (start >= 0) { const names = [...text.slice(start).matchAll(/"([^"\n]{2,80})"/g)].map(x => x[1]); if (names.length) return names; }
+    throw new Error('Claude didn\'t return a list of companies');
   };
 
   try {
@@ -828,7 +839,7 @@ ${resumeText.slice(0, 1200)}`;
       .filter(n => n.length >= 3 && n.length <= 70 && /[a-zA-Z]/.test(n) && !/^\d+$/.test(n))
       .filter(n => !fullExclude.some(k => k.toLowerCase() === n.toLowerCase()));
     if (!companies.length) {
-      out.innerHTML = `<span style="color:var(--muted)">No new suggestions. Your history has ${prevSuggested.length} companies already seen. <button onclick="localStorage.removeItem('jf_suggested_companies');localStorage.removeItem('jf_discover_runs');this.parentElement.textContent='History cleared, click Discover again';" style="font-family:\'IBM Plex Mono\',monospace;font-size:11px;padding:2px 8px;border-radius:4px;border:1px solid var(--border2);background:var(--surface2);color:var(--accent);cursor:pointer;margin-left:6px;">Clear history</button></span>`;
+      out.innerHTML = `<span style="color:var(--muted)">No new suggestions. Your history has ${prevSuggested.length} companies already seen. <button onclick="localStorage.removeItem('jf_suggested_companies');localStorage.removeItem('jf_discover_runs');this.parentElement.textContent='History cleared, click Discover again';" style="font-family:\'Source Sans 3\',sans-serif;font-size:11px;padding:2px 8px;border-radius:4px;border:1px solid var(--border2);background:var(--surface2);color:var(--accent);cursor:pointer;margin-left:6px;">Clear history</button></span>`;
       return;
     }
 
@@ -843,14 +854,15 @@ ${resumeText.slice(0, 1200)}`;
   } catch(e) {
     out.innerHTML = `<span style="color:var(--danger)">Discovery failed: ${e.message}</span>`;
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = '✦ Discover more →'; }
+    if (btn) { btn.disabled = false; btn.textContent = btnLabel; }
   }
 }
 
 // After discovery: add only unambiguous matches — one board found for the company, the slug is the company's own name
 // (a guessed short slug like a first word can belong to a different company), and it has open jobs. The rest stay
 // listed with their Add buttons for the user to check.
-function autoAddVerifiedCompanies() {
+function autoAddVerifiedCompanies(outId = 'slugFinderResults') {
+  if (!_lastVerifyResults.length) return 0;
   const norm = x => String(x || '').toLowerCase().replace(/^the\s+/, '').replace(/[^a-z0-9]/g, '');
   const byName = {};
   for (const r of _lastVerifyResults) (byName[r.name] = byName[r.name] || []).push(r);
@@ -864,8 +876,9 @@ function autoAddVerifiedCompanies() {
     addSlugToList(r.ats, name, r.slug, null);
     added++;
   }
-  const out = document.getElementById('slugFinderResults');
+  const out = document.getElementById(outId);
   if (out) out.insertAdjacentHTML('afterbegin', '<div style="color:var(--accent2);margin-bottom:6px;">Added ' + added + ' compan' + (added === 1 ? 'y' : 'ies') + ' automatically. Check the rest below and press Add for any that look right.</div>');
+  return added;
 }
 
 function addWorkdaySlugToList(name, tenant, board, wdNum, btn) {
@@ -941,7 +954,7 @@ function renderSavedSlugs() {
   ];
   if (!all.length) { el.innerHTML = ''; return; }
   const pills = all.map(({ n, s, ats, label, _wdT, _wdB, _wdN }) =>
-    `<span style="display:inline-flex;align-items:center;gap:4px;background:var(--surface2);border:1px solid var(--border2);border-radius:4px;padding:2px 6px;margin:2px 3px;font-family:'IBM Plex Mono',monospace;font-size:10px;">
+    `<span style="display:inline-flex;align-items:center;gap:4px;background:var(--surface2);border:1px solid var(--border2);border-radius:4px;padding:2px 6px;margin:2px 3px;font-family:'Source Sans 3',sans-serif;font-size:10px;">
       <span style="color:${ats==='workday'?'#0875e1':'var(--muted)'};font-size:9px;">${escapeHtml(label)}</span>
       <span style="color:var(--sub);">${escapeHtml(n)}</span>
       <button onclick="removeSlug('${escapeHtml(ats)}','${escapeHtml(s)}')" title="Remove" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:11px;padding:0 0 0 2px;line-height:1;" onmouseover="this.style.color='var(--danger)'" onmouseout="this.style.color='var(--muted)'">✕</button>
@@ -950,8 +963,8 @@ function renderSavedSlugs() {
   const wasOpen = el.dataset.open === '1';
   el.innerHTML = `
     <button onclick="const b=this.nextElementSibling;const open=b.style.display!=='none';b.style.display=open?'none':'block';this.parentElement.dataset.open=open?'0':'1';this.querySelector('.sa').textContent=open?'▸':'▾';" style="background:none;border:none;cursor:pointer;display:flex;align-items:center;gap:6px;padding:4px 0;width:100%;text-align:left;">
-      <span class="sa" style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted);transition:transform 0.15s;">${wasOpen ? '▾' : '▸'}</span>
-      <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);">${all.length} saved companies</span>
+      <span class="sa" style="font-family:'Source Sans 3',sans-serif;font-size:10px;color:var(--muted);transition:transform 0.15s;">${wasOpen ? '▾' : '▸'}</span>
+      <span style="font-family:'Source Sans 3',sans-serif;font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);">${all.length} saved companies</span>
     </button>
     <div style="display:${wasOpen ? 'block' : 'none'};margin-top:6px;line-height:2.4;">${pills}</div>`;
 }
@@ -1308,7 +1321,7 @@ async function tailorResume(idx) {
   const div = document.createElement('div');
   div.id = 'tailor-' + idx;
   div.style.cssText = 'font-family:"Inter",sans-serif;font-size:13px;color:var(--sub);background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:14px 18px;margin-top:10px;line-height:1.7;';
-  div.innerHTML = '<span style="font-family:\'IBM Plex Mono\',monospace;font-size:10px;color:var(--muted);">Analyzing job + your resume...</span>';
+  div.innerHTML = '<span style="font-family:\'Source Sans 3\',sans-serif;font-size:10px;color:var(--muted);">Analyzing job + your resume...</span>';
   card.appendChild(div);
 
   const resume = getActiveResume();
@@ -1337,7 +1350,7 @@ Give 4-6 specific, concise bullet points. Format each as "→ suggestion". No pr
     });
     const data = await res.json();
     const text = data.content.filter(b => b.type === 'text').map(b => b.text).join('\n');
-    div.innerHTML = '<div style="font-family:\'IBM Plex Mono\',monospace;font-size:10px;color:var(--accent);margin-bottom:8px;letter-spacing:0.05em;">RESUME TAILORING: ' + escapeHtml(j.company) + '</div><div style="white-space:pre-wrap;">' + escapeHtml(text) + '</div>';
+    div.innerHTML = '<div style="font-family:\'Source Sans 3\',sans-serif;font-size:10px;color:var(--accent);margin-bottom:8px;letter-spacing:0.05em;">RESUME TAILORING: ' + escapeHtml(j.company) + '</div><div style="white-space:pre-wrap;">' + escapeHtml(text) + '</div>';
   } catch(e) {
     div.innerHTML = '<span style="color:var(--danger);font-size:12px;">Error: ' + escapeHtml(e.message) + '</span>';
   }
@@ -1372,7 +1385,7 @@ function saveResumeEdits() {
   if (currentText && storedHash && storedHash !== resumeHashFn(currentText)) {
     const statusEl = document.getElementById('resumeAnalysisStatus');
     if (statusEl) {
-      statusEl.innerHTML = 'Resume changed. <button onclick="analyzeResume()" style="background:none;border:none;color:var(--accent);cursor:pointer;font-family:\'IBM Plex Mono\',monospace;font-size:10px;padding:0;text-decoration:underline;">re-analyze →</button>';
+      statusEl.innerHTML = 'Resume changed. <button onclick="analyzeResume()" style="background:none;border:none;color:var(--accent);cursor:pointer;font-family:\'Source Sans 3\',sans-serif;font-size:10px;padding:0;text-decoration:underline;">re-analyze →</button>';
       statusEl.style.color = 'var(--muted)';
     }
   }
@@ -1416,7 +1429,8 @@ function applyProfileToUI(s) {
 
   const el = id => document.getElementById(id);
   if (el('cfgProfilePreview')) el('cfgProfilePreview').textContent = previewLabel;
-  if (el('headerEyebrow')) el('headerEyebrow').textContent = 'Job Finder: ' + label;
+  if (el('headerEyebrow')) el('headerEyebrow').textContent = 'Job Finder';
+  if (el('headerTitle')) el('headerTitle').textContent = new Date().toLocaleDateString('en-US', { weekday: 'long' }) + "'s jobs";
   if (el('pageTitle')) el('pageTitle').textContent = 'Job Finder: ' + label;
   // Populate the inline profile summary editor so it's always visible in the config section
   if (el('profileSummaryEdit') && s) el('profileSummaryEdit').value = s;
@@ -1424,31 +1438,32 @@ function applyProfileToUI(s) {
   // Build a subtitle from location + salary fields
   const loc = el('location')?.value || '';
   const sal = el('minSal')?.value;
-  const salFmt = sal ? getCurrencySymbol() + (parseInt(sal)/1000).toFixed(0) + 'k+' : '';
-  const parts = [salFmt, loc].filter(Boolean);
-  if (el('headerSub') && parts.length) el('headerSub').textContent = parts.join(' · ');
-  else if (el('headerSub')) el('headerSub').textContent = '';
+  const salFmt = sal ? 'from ' + getCurrencySymbol() + (parseInt(sal)/1000).toFixed(0) + 'k' : '';
+  const _pt = getProfileTitles();
+  const _what = _pt.perfect.length ? _pt.perfect.slice(0, 2).join(' and ') + ' roles' : (profileTitle ? profileTitle + ' roles' : 'roles that fit your resume');
+  const _where = loc ? loc.charAt(0).toLowerCase() + loc.slice(1) : '';
+  const _sentence = 'Looking for ' + [_what, _where, salFmt].filter(Boolean).join(', ') + '.';
+  if (el('headerSub')) el('headerSub').innerHTML = escapeHtml(s && s.trim() ? _sentence : 'Set up your profile to get started.') + ' <button class="link-btn" onclick="openSettings()">Change</button>';
   el('jackProfile')?.classList.toggle('live', !!(s && s.trim()));
 }
 
+const WIZ_STEPS = 7;
+const WIZ_NAMES = ['Key', 'Resume', 'Location', 'Skip', 'Profile', 'Companies', 'Go'];
+
 function showSetupWizard() {
-  const key = localStorage.getItem('jf_key') || '';
-  const wKey = document.getElementById('wApiKey');
-  if (key && wKey) wKey.value = key;
-  const wLoc = document.getElementById('wLocation');
-  if (wLoc) wLoc.value = getHomeArea();
-  const wTz = document.getElementById('wTz');
-  if (wTz) wTz.value = localStorage.getItem('jf_home_tz') || 'any';
-  const wEmp = document.getElementById('wEmployer');
-  if (wEmp) wEmp.value = getCurrentEmployer();
+  const val = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  val('wApiKey', getKey());
+  val('wLocation', getHomeArea());
+  val('wTz', localStorage.getItem('jf_home_tz') || 'any');
+  val('wEmployer', getCurrentEmployer());
+  val('wSalary', document.getElementById('minSal')?.value || '100000');
+  val('wResume', getActiveResume() || document.getElementById('resume')?.value || '');
+  val('wSummaryPreview', localStorage.getItem('jf_profile_summary') || '');
   renderExclusionBoxes('wExclusions');
-  const sal = document.getElementById('minSal')?.value || '100000';
-  const wSal = document.getElementById('wSalary');
-  if (wSal) wSal.value = sal;
-  const resume = document.getElementById('resume')?.value || '';
-  const wRes = document.getElementById('wResume');
-  if (resume && wRes) wRes.value = resume;
-  wizardStep(1);
+  ['wKeyStatus', 'wResumeStatus', 'wGenStatus', 'wSuggestStatus', 'wAddStatus'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = ''; });
+  // Returning users with a key and resume start at the profile step; new users start at the beginning
+  const start = getKey() && getActiveResume() && localStorage.getItem('jf_profile_summary') ? 3 : 1;
+  wizardStep(start);
   const wiz = document.getElementById('setupWizard');
   if (wiz) wiz.style.display = 'flex';
 }
@@ -1459,12 +1474,147 @@ function closeSetupWizard() {
 }
 
 function wizardStep(n) {
-  [1,2,3,4].forEach(i => {
+  for (let i = 1; i <= WIZ_STEPS; i++) {
     const el = document.getElementById('wStep' + i);
     if (el) el.style.display = i === n ? '' : 'none';
-  });
+  }
   const bar = document.getElementById('wizBar');
-  if (bar) bar.style.width = (n * 25) + '%';
+  if (bar) bar.style.width = Math.round(n / WIZ_STEPS * 100) + '%';
+  const steps = document.getElementById('wizSteps');
+  if (steps) steps.innerHTML = WIZ_NAMES.map((name, i) =>
+    `<span class="${i + 1 === n ? 'on' : i + 1 < n ? 'done' : ''}" onclick="${i + 1 < n ? 'wizardStep(' + (i + 1) + ')' : ''}">${i + 1 < n ? '✓' : i + 1} ${name}</span>`).join('');
+  if (n === 6) wizRenderCompanies();
+  if (n === 7) wizRenderSummary();
+  document.querySelector('#setupWizard .wiz-box')?.scrollIntoView({ block: 'start' });
+}
+
+function _wizSay(id, msg, kind) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = msg;
+  el.style.color = kind === 'ok' ? 'var(--accent2)' : kind === 'err' ? 'var(--danger)' : 'var(--muted)';
+}
+
+function _wizSaveKey() {
+  const key = document.getElementById('wApiKey').value.trim();
+  if (!key) return '';
+  localStorage.setItem('jf_key', key);
+  const main = document.getElementById('apiKeyInput'); if (main) main.value = key;
+  const ks = document.getElementById('keyStatus');
+  if (ks) { ks.textContent = 'Key loaded from browser, ready to search.'; ks.style.color = 'var(--accent2)'; }
+  document.getElementById('jackConnection')?.classList.add('live');
+  return key;
+}
+
+// Checks the key with a tiny request (a few tokens, a fraction of a cent) so problems show up now, not mid-scan.
+async function wizTestKey() {
+  const key = document.getElementById('wApiKey').value.trim();
+  if (!key) { _wizSay('wKeyStatus', 'Paste your key first.', 'err'); return false; }
+  if (!/^sk-ant-/.test(key)) { _wizSay('wKeyStatus', 'That doesn\'t look like an Anthropic key. They start with sk-ant-.', 'err'); return false; }
+  const btn = document.getElementById('wKeyTest');
+  if (btn) btn.disabled = true;
+  _wizSay('wKeyStatus', 'Checking…');
+  const send = model => fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+    body: JSON.stringify({ model, max_tokens: 16, messages: [{ role: 'user', content: 'Reply with OK.' }] }),
+  });
+  try {
+    let res = await send(HAIKU_DEFAULT);
+    if (res.status === 404) res = await send(HAIKU_PREV);
+    if (res.ok) { _wizSaveKey(); _wizSay('wKeyStatus', '✓ Key works. You\'re connected.', 'ok'); return true; }
+    let msg = ''; try { msg = (await res.json())?.error?.message || ''; } catch {}
+    if (res.status === 401) _wizSay('wKeyStatus', 'Anthropic didn\'t accept that key. Copy it again from the console. It is only shown once, so you may need to create a new one.', 'err');
+    else if (/credit balance|billing|purchase credits/i.test(msg)) { _wizSay('wKeyStatus', 'The key is valid but the account has no credit yet. Add some under Plans & Billing, then check again.', 'err'); _wizSaveKey(); }
+    else if (res.status === 429 || res.status === 529) { _wizSay('wKeyStatus', '✓ Key accepted (Anthropic is busy right now, which is fine).', 'ok'); _wizSaveKey(); return true; }
+    else _wizSay('wKeyStatus', `Check failed (HTTP ${res.status}${msg ? ': ' + msg.slice(0, 120) : ''}).`, 'err');
+  } catch (e) {
+    _wizSay('wKeyStatus', 'Couldn\'t reach Anthropic. Check your internet connection. (' + e.message + ')', 'err');
+  } finally { if (btn) btn.disabled = false; }
+  return false;
+}
+
+// Reads a resume file into the text box. Text files are read directly; PDFs are sent to Claude to pull the text out.
+async function wizResumeFile(file) {
+  if (!file) return;
+  const box = document.getElementById('wResume');
+  const name = file.name || 'file';
+  if (/\.(docx?|pages|rtf)$/i.test(name)) { _wizSay('wResumeStatus', 'Word and Pages files can\'t be read here. Save it as a PDF (File → Save As / Export → PDF) and upload that, or paste the text.', 'err'); return; }
+  if (file.size > 20 * 1024 * 1024) { _wizSay('wResumeStatus', 'That file is too big. Try a smaller PDF or paste the text.', 'err'); return; }
+  if (!/\.pdf$/i.test(name) && file.type !== 'application/pdf') {
+    box.value = (await file.text()).trim();
+    _wizSay('wResumeStatus', '✓ Loaded ' + name, 'ok');
+    return;
+  }
+  if (!getKey() && !_wizSaveKey()) { _wizSay('wResumeStatus', 'Reading a PDF needs your API key from step 1. Go back and add it, or paste the text instead.', 'err'); return; }
+  _wizSay('wResumeStatus', 'Reading ' + name + ' with Claude, about 15 seconds…');
+  try {
+    const b64 = await new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result).split(',')[1] || '');
+      r.onerror = () => reject(r.error || new Error('could not read the file'));
+      r.readAsDataURL(file);
+    });
+    const res = await anthroFetch({
+      model: HAIKU_DEFAULT, max_tokens: 8000,
+      messages: [{ role: 'user', content: [
+        { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b64 } },
+        { type: 'text', text: 'This is a resume. Write out its full text as plain text, in the same order, keeping section headings, job titles, dates and bullet points (use "- " for bullets). Do not summarize, fix or add anything. Output only the resume text.' },
+      ] }],
+    });
+    if (!res.ok) { let m = ''; try { m = (await res.json())?.error?.message || ''; } catch {} throw new Error(m || 'HTTP ' + res.status); }
+    const data = await res.json();
+    const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+    if (!text) throw new Error('no text came back');
+    box.value = text;
+    _wizSay('wResumeStatus', '✓ Read ' + name + '. Check the text below looks right.', 'ok');
+  } catch (e) {
+    _wizSay('wResumeStatus', 'Couldn\'t read that PDF (' + e.message + '). Paste the text instead.', 'err');
+  }
+}
+
+function _wizSavePrefs() {
+  const home = document.getElementById('wLocation').value.trim();
+  const tz = document.getElementById('wTz')?.value || 'any';
+  const sal = document.getElementById('wSalary').value;
+  if (sal) { const ms = document.getElementById('minSal'); if (ms) { ms.value = sal; ms.dispatchEvent(new Event('change')); } }
+  if (TUNED) {
+    // Owner build: match the free text to one of the location presets
+    const locSel = document.getElementById('location');
+    if (home && locSel) {
+      const matched = [...locSel.options].find(o => o.value.toLowerCase().includes(home.toLowerCase()) || home.toLowerCase().includes(o.value.toLowerCase().split(',')[0]));
+      locSel.value = matched ? matched.value : locSel.options[0].value;
+    }
+  } else {
+    localStorage.setItem('jf_home_area', home);
+    localStorage.setItem('jf_home_tz', tz);
+    _homeReCache = null;
+    const emp = document.getElementById('wEmployer')?.value.trim() || '';
+    localStorage.setItem('jf_current_employer', emp);
+    const ce = document.getElementById('currentEmployer'); if (ce) ce.value = emp;
+    const locSel = document.getElementById('location');
+    if (locSel) { locSel.value = home ? locSel.options[0].value : 'Fully remote, US only'; localStorage.setItem('jf_location', locSel.value); }
+    loadHomePrefs();
+  }
+  renderFilterChips();
+}
+
+async function wizNext(n) {
+  if (n === 1) {
+    if (!document.getElementById('wApiKey').value.trim()) { _wizSay('wKeyStatus', 'Paste your key to continue, or choose "I\'ll do this later".', 'err'); return; }
+    const st = document.getElementById('wKeyStatus').textContent;
+    if (!st.startsWith('✓') && !(await wizTestKey())) return;
+  }
+  if (n === 2) {
+    const text = document.getElementById('wResume').value.trim();
+    if (text.length < 200) { _wizSay('wResumeStatus', text ? 'That looks too short for a resume. Paste the whole thing.' : 'Upload or paste your resume to continue.', 'err'); return; }
+    const r = document.getElementById('resume'), rb = document.getElementById('resumeBroad');
+    if (r) r.value = text;
+    if (rb) rb.value = text;
+    saveResumeEdits();
+  }
+  if (n === 3) _wizSavePrefs();
+  wizardStep(n + 1);
 }
 
 // Shared profile-generation core used by both the config-tab regen button and the setup wizard.
@@ -1477,10 +1627,10 @@ async function _generateProfileSummaryText(resume, { loc = 'Remote', minSal = 14
   // regeneration would keep losing the same content, not just picking different words for it.
   // 8000 covers any realistic resume (including the "broad" full-text field) with room to spare.
   const prompt = `You are helping a job seeker create a concise search profile for an automated job finder tool.\n\nResume:\n${resume.slice(0, 8000)}${industryLine}\n\nLocation: ${loc}\nMin salary: $${minSal.toLocaleString()}/yr\n\nGenerate a single search profile string (150-200 words) in EXACTLY this format — fill in the brackets based on their actual background:\n"Candidate: [X]yr [primary employer/background]. Skills: [6-8 most relevant skills]. [If not an engineer/developer: NOT an engineer — no code, no ML building.] PERFECT titles: [5-7 ideal job titles that exactly match their background]. STRONG titles: [4-5 good titles where they bring most skills]. ADJACENT (right team, not exact fit): [3-4 adjacent roles]. Non-fits: [4-6 role types to exclude]."\n\nBase every skill and title on language and specifics that actually appear in the resume above (job titles, named projects, explicit skills-section entries) rather than generic paraphrases — if the resume has an explicit "Skills" or "Summary" line, prioritize pulling terms from it directly. Output ONLY the profile string — no preamble, no explanation.`;
-  const res = await anthroFetch({ model: _model, max_tokens: 500, messages: [{ role: 'user', content: prompt }] });
+  const res = await anthroFetch({ model: _model, max_tokens: 1500, messages: [{ role: 'user', content: prompt }] });
   if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e?.error?.message || `HTTP ${res.status}`); }
   const data = await res.json();
-  const summary = (data.content?.[0]?.text || '').trim();
+  const summary = _respText(data);
   if (!summary) throw new Error('Empty response from Claude');
   return summary;
 }
@@ -1515,98 +1665,109 @@ async function regenProfileFromResume() {
 }
 
 async function generateProfileSummary() {
-  const apiKey = document.getElementById('wApiKey').value.trim() || getKey();
-  if (!apiKey) { alert('Please enter your API key in Step 1 first.'); wizardStep(1); return; }
+  if (!getKey() && !_wizSaveKey()) { wizardStep(1); _wizSay('wKeyStatus', 'Add your API key first.', 'err'); return; }
   const resume = document.getElementById('wResume').value.trim();
-  if (!resume) { alert('Please paste your resume in Step 2 first.'); wizardStep(2); return; }
-
+  if (!resume) { wizardStep(2); return; }
   const industries = [...document.querySelectorAll('#wIndustries input:checked')].map(cb => cb.value);
-  const _wHome = document.getElementById('wLocation').value.trim();
-  const _wTz = document.getElementById('wTz')?.value || 'any';
-  const location = (_wHome ? 'Remote, or hybrid/on-site in ' + _wHome : 'Remote only') + (_wTz !== 'any' ? ' (' + _wTz + ' time zone)' : '');
+  const home = document.getElementById('wLocation').value.trim();
+  const tz = document.getElementById('wTz')?.value || 'any';
+  const location = (home ? 'Remote, or hybrid/on-site in ' + home : 'Remote only') + (tz !== 'any' ? ' (' + tz + ' time zone)' : '');
   const salary = parseInt(document.getElementById('wSalary').value) || 100000;
-
   const btn = document.getElementById('wGenBtn');
-  const status = document.getElementById('wGenStatus');
-  btn.disabled = true; btn.textContent = 'Generating...';
-  status.textContent = 'Calling Claude, this takes about 10 seconds...';
-
+  btn.disabled = true; btn.textContent = 'Writing…';
+  _wizSay('wGenStatus', 'Claude is reading your resume, about 10 seconds…');
   try {
-    localStorage.setItem('jf_key', apiKey);
-    const summary = await _generateProfileSummaryText(resume, {
-      loc: location,
-      minSal: salary,
-      industries,
-      model: 'claude-sonnet-4-6',
-    });
+    const summary = await _generateProfileSummaryText(resume, { loc: location, minSal: salary, industries, model: 'claude-sonnet-4-6' });
     document.getElementById('wSummaryPreview').value = summary;
-    status.textContent = '';
-
-    // Sync API key + location/salary to main form
-    localStorage.setItem('jf_key', apiKey);
-    document.getElementById('apiKeyInput').value = apiKey;
-    const wLoc = TUNED ? document.getElementById('wLocation').value : '';
-    const wSal = document.getElementById('wSalary').value;
-    if (!TUNED) {
-      localStorage.setItem('jf_home_area', _wHome);
-      localStorage.setItem('jf_home_tz', _wTz);
-      _homeReCache = null;
-      const _emp = document.getElementById('wEmployer')?.value.trim() || '';
-      localStorage.setItem('jf_current_employer', _emp);
-      const ce = document.getElementById('currentEmployer'); if (ce) ce.value = _emp;
-      const locSel = document.getElementById('location');
-      if (locSel) { locSel.value = _wHome ? locSel.options[0].value : 'Fully remote, US only'; localStorage.setItem('jf_location', locSel.value); }
-      loadHomePrefs();
-      renderFilterChips();
-    }
-    if (wLoc) {
-      // Try to match wizard free-text to one of the select options; default to first option
-      const locSel = document.getElementById('location');
-      const matched = locSel && [...locSel.options].find(o => o.value.toLowerCase().includes(wLoc.toLowerCase()) || wLoc.toLowerCase().includes(o.value.toLowerCase().split(',')[0]));
-      if (locSel) locSel.value = matched ? matched.value : locSel.options[0].value;
-      renderFilterChips();
-    }
-    if (wSal) document.getElementById('minSal').value = wSal;
-
-    wizardStep(4);
-  } catch(e) {
-    status.textContent = 'Error: ' + e.message;
-    btn.disabled = false; btn.textContent = 'Generate My Profile →';
+    _wizSay('wGenStatus', '');
+    wizardStep(5);
+  } catch (e) {
+    _wizSay('wGenStatus', 'Error: ' + e.message, 'err');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Write my search profile';
   }
 }
 
-function saveProfileAndClose() {
+function wizSaveProfile() {
   const summary = document.getElementById('wSummaryPreview').value.trim();
-  if (!summary) return;
+  if (!summary) { wizardStep(4); return; }
   localStorage.setItem('jf_profile_summary', summary);
   _saveProfileResumeHash();
-
-  // Sync resume to main form if it was provided in wizard
-  const wResume = document.getElementById('wResume').value.trim();
-  if (wResume) {
-    if (!document.getElementById('resume').value.trim()) {
-      document.getElementById('resume').value = wResume;
-      document.getElementById('resumeBroad').value = wResume;
-    }
-  }
-
-  saveResumeEdits();
   applyProfileToUI(summary);
-  const _discover = document.getElementById('wDiscover')?.checked;
-  closeSetupWizard();
   try { checkResumeAnalysis(); } catch {}
-  if (_discover) {
-    // Show the Company Controls panel so the suggestions and their "add" results are visible
-    const body = document.getElementById('cfgCompanies');
-    if (body && !body.classList.contains('open')) { try { toggleCfg('companies'); } catch {} }
-    setTimeout(() => { discoverCompanies().then(autoAddVerifiedCompanies); }, 500);
-  }
+  wizardStep(6);
+}
+
+function _wizTrackedCount() {
+  const lists = [ghSlugs, levSlugs, ashbySlugs, workableSlugs, teamtailorSlugs, recruiteeSlugs, srSlugs, ...GENERIC_ATS.map(a => a.getSlugs())];
+  return new Set(lists.flat().map(([n]) => n)).size;
+}
+
+function wizRenderCompanies() {
+  const cnt = document.getElementById('wTrackedCount');
+  if (cnt) cnt.textContent = _wizTrackedCount().toLocaleString();
+  const active = new Set(getActiveIndustries());
+  const packs = document.getElementById('wPacks');
+  if (packs) packs.innerHTML = Object.keys(INDUSTRY_GROUPS).map(ind =>
+    `<label class="wiz-ind"><input type="checkbox" value="${escapeHtml(ind)}" ${active.has(ind) ? 'checked' : ''}> ${escapeHtml(ind)} <span class="opt-muted" style="margin-left:auto;font-size:10px;">${INDUSTRY_GROUPS[ind].length}</span></label>`).join('');
+}
+
+async function wizSuggestCompanies() {
+  _wizSay('wSuggestStatus', 'Claude is picking companies, then each one is checked for a job board. About a minute.');
+  await discoverCompanies({ btnId: 'wSuggestBtn', outId: 'wSuggestList', btnLabel: 'Suggest more companies' });
+  const added = autoAddVerifiedCompanies('wSuggestList');
+  _wizSay('wSuggestStatus', added ? `✓ Added ${added} compan${added === 1 ? 'y' : 'ies'} to your scan.` : '', 'ok');
+}
+
+async function wizAddCompany() {
+  await findCompanySlugs('wAddCompany', 'wAddStatus');
+}
+
+function wizFinishCompanies() {
+  const picked = [...document.querySelectorAll('#wPacks input:checked')].map(cb => cb.value);
+  localStorage.setItem('jf_industry_filter', JSON.stringify(picked));
+  renderScanIndustryFilter();
+  try { renderSavedSlugs(); } catch {}
+  wizardStep(7);
+}
+
+function wizRenderSummary() {
+  const el = document.getElementById('wSummary');
+  if (!el) return;
+  const t = getProfileTitles();
+  const home = TUNED ? (OWNER?.homeLabel || '') : getHomeArea();
+  const tz = TUNED ? 'eastern' : (localStorage.getItem('jf_home_tz') || 'any');
+  let custom = 0;
+  try { custom = Object.values(JSON.parse(localStorage.getItem('jf_custom_slugs') || '{}')).flat().length; } catch {}
+  const packs = getActiveIndustries();
+  const sal = parseInt(document.getElementById('minSal')?.value) || 0;
+  const skip = EXCLUSION_OPTIONS.filter(([k]) => getExclusions().has(k)).map(([, l]) => l);
+  const row = (k, v) => `<div><span>${k}</span><b>${v}</b></div>`;
+  el.innerHTML = [
+    row('Looking for', escapeHtml([...t.perfect, ...t.strong].slice(0, 4).join(', ') || 'titles from your profile')),
+    row('Where', escapeHtml('Remote' + (tz !== 'any' ? ' (' + tz + ')' : '') + (home ? ', or hybrid near ' + home : ' only'))),
+    row('Pay', sal ? getCurrencySymbol() + Math.round(sal / 1000) + 'k+' : 'any'),
+    row('Skipping', escapeHtml(TUNED ? 'your tuned rules' : (skip.join(', ') || 'nothing'))),
+    row('Companies', packs.length ? escapeHtml(packs.join(', ')) + (custom ? ` + ${custom} you added` : '') : `all ${_wizTrackedCount().toLocaleString()} tracked` + (custom ? ` (incl. ${custom} you added)` : '')),
+  ].join('');
+}
+
+function wizRunFirstScan() {
+  closeSetupWizard();
+  _wizToast('✓ Setup saved. Starting your first scan…');
+  setTimeout(() => runSearch(false, true), 300);
+}
+
+function _wizToast(text) {
   const banner = document.createElement('div');
-  banner.style.cssText = 'position:fixed;top:20px;right:20px;background:var(--surface);border:1px solid var(--accent2);border-radius:8px;padding:12px 16px;font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--accent2);z-index:9998;pointer-events:none;';
-  banner.textContent = '✓ Profile saved, ready to search';
+  banner.style.cssText = 'position:fixed;top:20px;right:20px;background:var(--surface);border:1px solid var(--accent2);border-radius:8px;padding:12px 16px;font-family:"Source Sans 3",sans-serif;font-size:12px;color:var(--accent2);z-index:9998;pointer-events:none;';
+  banner.textContent = text;
   document.body.appendChild(banner);
   setTimeout(() => banner.remove(), 3000);
 }
+
+// Kept for older buttons that still call it
+function saveProfileAndClose() { wizSaveProfile(); }
 
 function initKeyField() {
   const saved = localStorage.getItem('jf_key');
@@ -1839,11 +2000,17 @@ function clearStaleJobs() {
   applyView();
 }
 
+// Both scan buttons are disabled while any scan runs; the one that started it shows progress.
+function _scanBtnsBusy(btn, text) {
+  ['goBtn', 'atsScanBtn'].forEach(id => { const b = document.getElementById(id); if (b) { b.dataset.label = b.dataset.label || b.textContent; b.disabled = true; } });
+  if (btn) btn.textContent = text;
+}
+function _scanBtnsIdle() {
+  ['goBtn', 'atsScanBtn'].forEach(id => { const b = document.getElementById(id); if (b) { b.disabled = false; if (b.dataset.label) b.textContent = b.dataset.label; } });
+}
 function stopSearch() {
   if (abortController) { abortController.abort(); abortController = null; }
-  const btn = document.getElementById('goBtn');
-  btn.disabled = false;
-  btn.textContent = 'Search open roles →';
+  _scanBtnsIdle();
   document.getElementById('stopBtn').style.display = 'none';
   clearLog();
   document.getElementById('results').innerHTML = `<div class="empty"><div class="empty-h">Search stopped.</div><div class="empty-s">Hit search again whenever you're ready.</div></div>`;
@@ -1877,7 +2044,7 @@ function getActiveResume() {
 function toggleCfg(id) {
   cfgOpen[id] = !cfgOpen[id];
   document.getElementById('cfg' + id.charAt(0).toUpperCase() + id.slice(1)).classList.toggle('open', cfgOpen[id]);
-  document.getElementById('tog' + id.charAt(0).toUpperCase() + id.slice(1)).textContent = cfgOpen[id] ? '▴ close' : '▾ edit';
+  document.getElementById('tog' + id.charAt(0).toUpperCase() + id.slice(1)).textContent = cfgOpen[id] ? 'Close' : 'Edit';
 }
 
 // ── Theme ────────────────────────────────────────────────────────────────
@@ -1885,7 +2052,27 @@ function applyThemeIcon() {
   const btn = document.getElementById('themeToggle');
   if (!btn) return;
   const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-  btn.textContent = isLight ? '☀' : '🌙';
+  btn.textContent = isLight ? 'Dark mode' : 'Light mode';
+}
+
+function openSettings() {
+  document.body.classList.add('settings-open');
+  document.getElementById('settingsSheet')?.focus?.();
+}
+function closeSettings() { document.body.classList.remove('settings-open'); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('settings-open')) closeSettings(); });
+
+function updateScanStatus(newCount) {
+  const el = document.getElementById('scanStatus');
+  if (!el) return;
+  const last = parseInt(localStorage.getItem('jf_last_ats_scan') || '0');
+  if (!last) { el.textContent = 'No scan yet. Scan now reads the job boards of every company you track.'; return; }
+  const d = new Date(last), now = new Date();
+  const days = Math.floor((new Date(now.toDateString()) - new Date(d.toDateString())) / 86400000);
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase();
+  const when = days === 0 ? 'today at ' + time : days === 1 ? 'yesterday at ' + time : days + ' days ago';
+  const n = newCount || 0;
+  el.textContent = 'Your last scan ran ' + when + (n ? ' and found ' + n + ' new job' + (n === 1 ? '' : 's') + '.' : ' and found nothing new.');
 }
 
 function toggleTheme() {
@@ -1928,7 +2115,7 @@ function startAuto() {
 function stopAuto() {
   clearInterval(countdownTimer);
   countdownTimer = null;
-  document.getElementById('autoStatus').innerHTML = 'off';
+  document.getElementById('autoStatus').textContent = '';
   document.getElementById('countdownBar').style.display = 'none';
 }
 
@@ -1942,9 +2129,9 @@ function updateATSAutoStatus() {
   const el = document.getElementById('atsAutoStatus');
   if (!el) return;
   const last = parseInt(localStorage.getItem('jf_last_ats_scan') || '0');
-  if (!last) { el.textContent = 'never scanned'; return; }
+  if (!last) { el.textContent = 'No scan yet.'; return; }
   const hoursAgo = Math.round((Date.now() - last) / 3600000);
-  el.textContent = hoursAgo < 1 ? 'scanned just now' : `last scanned ${hoursAgo}h ago`;
+  el.textContent = hoursAgo < 1 ? 'Last scan just now.' : `Last scan ${hoursAgo} hour${hoursAgo === 1 ? '' : 's'} ago.`;
 }
 
 function checkATSAutoRefresh() {
@@ -1967,7 +2154,8 @@ function checkATSAutoRefresh() {
 function updateAutoStatus() {
   const mins = Math.floor(countdownLeft / 60);
   const secs = countdownLeft % 60;
-  document.getElementById('autoStatus').innerHTML = `next in <span>${mins > 0 ? mins + 'm ' : ''}${secs}s</span>`;
+  const _h = Math.floor(mins / 60), _m = mins % 60;
+  document.getElementById('autoStatus').textContent = 'Next search in ' + (_h ? _h + 'h ' + _m + 'm' : mins ? mins + 'm' : secs + 's') + '.';
 }
 
 // ── Utilities ──────────────────────────────────────────────────────────────
@@ -2085,19 +2273,6 @@ function toggleProgressLog() {
 
 // ── Job card renderer ──────────────────────────────────────────────────────
 function scoreToTier(s) { return s >= 75 ? 'high' : s >= 50 ? 'mid' : 'low'; }
-function dimClass(val, max) { const p = val/max; return p >= 0.7 ? 'dim-high' : p >= 0.4 ? 'dim-mid' : 'dim-low'; }
-
-// Score meter rendered as a lit VU-ladder instead of a number-and-bar — reaching the top (red)
-// segments is a "hot signal" in audio-mixing terms, reframed here as the strongest possible match.
-function vuLadderHtml(score) {
-  const segs = 10;
-  const lit = Math.max(0, Math.min(segs, Math.round((score / 110) * segs)));
-  const segsHtml = Array.from({ length: segs }, (_, i) => {
-    const cls = i >= lit ? '' : i >= 8 ? ' lit-red' : i >= 6 ? ' lit-amber' : ' lit-green';
-    return `<div class="vu-seg${cls}"></div>`;
-  }).join('');
-  return `<div class="vu"><div class="vu-ladder">${segsHtml}</div><div class="vu-num">${score}</div></div>`;
-}
 
 function jobCard(j, minSal, idx, ctx) {
   // Final-pass sanitize all AI-generated fields injected raw into HTML — catches anything that
@@ -2188,96 +2363,87 @@ function jobCard(j, minSal, idx, ctx) {
 
   const isDeadUrl = url && /[?&]error=true/i.test(url);
   const isVerified = j.url_verified !== false;
-  const linkLabel = isVerified ? 'View posting →' : 'View posting ⚠';
+  const linkLabel = isVerified ? 'Open the posting' : 'Open the posting (link not checked)';
   const linkClass = isVerified ? 'appl' : 'appl appl-warn';
   const link = isDeadUrl
-    ? `<span style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--danger);border:1px solid rgba(248,113,113,0.35);border-radius:8px;padding:6px 14px;">Posting expired</span>`
+    ? `<span style="font-family:'Source Sans 3',sans-serif;font-size:11px;color:var(--danger);border:1px solid rgba(248,113,113,0.35);border-radius:8px;padding:6px 14px;">Posting expired</span>`
     : url
     ? `<a href="${escapeHtml(url)}" class="${linkClass}" target="_blank" id="link-${idx}" onclick="handlePostingClick(event, ${idx}, '${escapeHtml(url)}')"> ${linkLabel}</a>`
     : '';
 
   const dims = [
-    { label: 'Role fit', val: sRole, max: 25 },
-    { label: 'Skills', val: sSkills, max: 20 },
-    { label: 'Industry', val: sIndustry, max: 20 },
-    { label: 'Seniority', val: sSeniority, max: 20 },
-    { label: 'Location', val: sLocation, max: 35 },
-    { label: 'Salary', val: sSalary, max: 18 },
+    { label: 'Role fit', short: 'Role', val: sRole, max: 25 },
+    { label: 'Skills', short: 'Skills', val: sSkills, max: 20 },
+    { label: 'Industry', short: 'Industry', val: sIndustry, max: 20 },
+    { label: 'Seniority', short: 'Level', val: sSeniority, max: 20 },
+    { label: 'Location', short: 'Location', val: sLocation, max: 35 },
+    { label: 'Salary', short: 'Pay', val: sSalary, max: 18 },
   ];
-  const dimsHtml = dims.map(d => `
-    <div class="score-dim ${dimClass(d.val, d.max)}">
-      <span class="dim-label">${d.label}</span>
-      <div class="dim-bar-track"><div class="dim-bar-fill" style="width:${Math.round((d.val/d.max)*100)}%"></div></div>
-      <span class="dim-val">${d.val}/${d.max}</span>
-    </div>`).join('');
-
+  const _t3 = (v, m) => { const p = m ? v / m : 0; return p >= 0.8 ? 'good' : p >= 0.55 ? 'part' : 'weak'; };
+  const _scoreTier = score >= 75 ? 'good' : score >= 50 ? 'part' : 'weak';
+  const _fitHtml = dims.map(d => `<div class="fit-item"><span class="fit-l">${d.short}</span><span class="fit-v ${_t3(d.val, d.max)}">${d.val}<small>/${d.max}</small></span></div>`).join('');
+  const _age = j.firstSeen ? (daysOld === 0 ? 'Today' : daysOld === 1 ? 'Yesterday' : daysOld + ' days ago') : '';
   const html = `<div class="job ${stateClasses}" id="job-${idx}" data-url="${escapeHtml(url)}" data-score="${score}">
-    <div class="job-top">
-      <div class="job-main">
-        <div class="job-title">${j.title}${isNew ? '<span class="new-badge">new</span>' : ''}${isStale ? `<span class="stale-badge" title="First seen ${daysOld} days ago, may have closed">${daysOld}d old</span>` : ''}</div>
-        <div class="job-co">${j.company} &nbsp;·&nbsp; ${j.location}${j.location_unverified ? '<span title="Location from aggregator, may differ from actual posting" style="font-size:9px;color:var(--muted);margin-left:4px;cursor:help;">(?)</span>' : ''}${j.loc_note ? '<span style="font-size:11px;color:var(--accent2);margin-left:6px;">' + j.loc_note + '</span>' : ''} &nbsp;·&nbsp; ${j.type || 'Full-time'}${j.industry ? ' &nbsp;·&nbsp; <span style="color:var(--muted);">' + j.industry + '</span>' : ''}</div>
-      </div>
-      <div class="job-badges">
-        <span class="badge ${bc}">${tierLabel}</span>
-        ${statusPill(j.status, j.status_detail, j.stale_penalty || 0)}
-        ${j.source ? '<span style="font-family:\'IBM Plex Mono\',monospace;font-size:9px;color:var(--muted);background:var(--surface2);border:0.5px solid var(--border);border-radius:10px;padding:2px 8px;white-space:nowrap;">via ' + j.source + '</span>' : ''}
-        ${j.firstSeen ? '<span style="font-family:\'IBM Plex Mono\',monospace;font-size:9px;color:var(--muted);padding:2px 4px;white-space:nowrap;" title="' + new Date(j.firstSeen).toLocaleDateString() + '">' + (daysOld === 0 ? 'seen today' : 'seen ' + daysOld + 'd ago') + '</span>' : ''}
-        ${j.url_is_search_page ? '<span style="font-family:\'IBM Plex Mono\',monospace;font-size:9px;color:var(--warn);background:rgba(251,191,36,0.08);border:0.5px solid rgba(251,191,36,0.3);border-radius:10px;padding:2px 8px;white-space:nowrap;" title="Links to careers search page, search for this role manually">⚠ search page</span>' : ''}
-      </div>
+    <div class="jc-score ${_scoreTier}" title="Overall fit: ${tierLabel}">${score}</div>
+    <div class="jc-main">
+      <div class="job-title"><button class="jc-title-btn" onclick="toggleMoreActions(${idx})" id="more-btn-${idx}" title="Show actions">${j.title}</button>${isNew ? '<span class="new-badge">New</span>' : ''}${isStale ? `<span class="stale-badge" title="First seen ${daysOld} days ago, may have closed">${daysOld} days old</span>` : ''}</div>
+      <div class="job-co"><b>${j.company}</b>, ${j.location}${j.location_unverified ? '<span title="Location from aggregator, may differ from actual posting" class="jc-q">(?)</span>' : ''}${j.loc_note ? '<span class="jc-locnote">' + j.loc_note + '</span>' : ''}</div>
+      ${j.score_flag && j.score_flag !== 'null' ? '<div class="jc-flag">' + j.score_flag + '</div>' : ''}
+      <div class="why">${j.why}</div>
     </div>
-    <div class="score-wrap">
-      ${vuLadderHtml(score)}
-      <div class="score-right">
-        <div class="score-dims">${dimsHtml}</div>
+    <div class="jc-side">
+      ${sal ? `<div class="sal">${sal}</div>${belowMin ? '<div class="jc-below">Under your minimum</div>' : ''}` : `<div class="jc-nosal">Pay not listed</div><button class="jc-link" onclick="checkSalary(${idx}, '${escapeHtml(url)}')">Check posting</button><span id="sal-check-${idx}" class="jc-salcheck"></span>`}
+      ${_age ? `<div class="jc-age" title="${new Date(j.firstSeen).toLocaleDateString()}">${_age}</div>` : ''}
+    </div>
+    <div class="fit">${_fitHtml}
+      <div class="quick">
+        <button class="qb ${isFav ? 'on' : ''}" id="fav-${idx}" onclick="toggleFavBtn('${escapeHtml(url)}', ${idx})">${isFav ? 'Saved' : 'Save'}</button>
+        <button class="qb no" id="dismiss-${idx}" onclick="toggleDismissReasons(${idx})">Not for me</button>
       </div>
-    </div>
-    ${j.score_reason ? '<div class="score-reason">' + j.score_reason + (j.industry_penalty > 0 ? ' (−' + j.industry_penalty + ' low industry match)' : '')
-      + (j.score_reason_prev ? ` <button class="act-btn" style="font-size:9px;padding:1px 7px;margin-left:2px;vertical-align:1px;" onclick="toggleReasonDiff(${idx})" id="reason-diff-btn-${idx}">what changed?</button><div id="reason-diff-${idx}" style="display:none;margin-top:4px;color:var(--muted);">Previously: ${j.score_reason_prev}</div>` : '')
-      + '</div>' : ''}
-    <div class="sal-row">
-      ${sal
-        ? `<span class="sal">${sal}</span><span class="sal-src">${j.salary_note ? '(' + j.salary_note + ')' : ''}</span>${belowMin ? ' <span style="font-size:11px;color:rgba(248,113,113,0.85);">below your minimum</span>' : ''}`
-        : `<span class="sal-src">Salary not publicly listed</span> <button class="act-btn" style="font-size:10px;padding:2px 10px;margin-left:6px;" onclick="checkSalary(${idx}, '${escapeHtml(url)}')">check posting</button><span id="sal-check-${idx}" style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--accent2);margin-left:8px;"></span>`}
-    </div>
-    ${kwHitsHtml}
-    <div class="tags">${tags}</div>
-    ${j.score_flag && j.score_flag !== 'null' && j.score_flag !== null ? '<div style="font-family:\'IBM Plex Mono\',monospace;font-size:11px;color:rgba(248,113,113,0.85);background:rgba(248,113,113,0.07);border-radius:5px;padding:5px 10px;margin-bottom:8px;">⚠ ' + j.score_flag + '</div>' : ''}
-    <div class="why">${j.why}</div>
-    <div class="job-actions">
-      ${link}
-      <button class="act-btn ${isFav ? 'act-fav' : ''}" id="fav-${idx}" onclick="toggleFavBtn('${escapeHtml(url)}', ${idx})">${isFav ? '★ saved' : '☆ save'}</button>
-      <button class="act-btn act-dismiss" id="dismiss-${idx}" onclick="toggleDismissReasons(${idx})">✕ not interested</button>
-      <select class="status-select${jobStatus ? ' status-' + jobStatus : ''}" id="status-${idx}" onchange="changeStatus('${escapeHtml(url)}', ${idx}, this.value)">
-        <option value=""${!jobStatus ? ' selected' : ''}>track status</option>
-        <option value="applied"${jobStatus === 'applied' ? ' selected' : ''}>Applied</option>
-        <option value="phone_screen"${jobStatus === 'phone_screen' ? ' selected' : ''}>Phone Screen</option>
-        <option value="interview"${jobStatus === 'interview' ? ' selected' : ''}>Interviewing</option>
-        <option value="final_round"${jobStatus === 'final_round' ? ' selected' : ''}>Final Round</option>
-        <option value="offer"${jobStatus === 'offer' ? ' selected' : ''}>Offer Received</option>
-        <option value="rejected"${jobStatus === 'rejected' ? ' selected' : ''}>Rejected</option>
-        <option value="no_response"${jobStatus === 'no_response' ? ' selected' : ''}>No Response</option>
-      </select>
-      ${url && !isDeadUrl ? `<button class="act-btn" id="active-check-${idx}" onclick="checkActive(${idx}, '${escapeHtml(url)}')">⟳ verify active</button><span id="active-status-${idx}" style="font-family:'IBM Plex Mono',monospace;font-size:11px;margin-left:4px;"></span>` : ''}
-      <button class="act-btn" onclick="blockCompany('${(j.company || '').replace(/'/g, "\\'")}')">⊘ block company</button>
-      <button class="act-btn" onclick="toggleMoreActions(${idx})" id="more-btn-${idx}">⋯ more</button>
     </div>
     <div class="dismiss-reasons" id="dismiss-reasons-${idx}" style="display:none;">
-      <span class="dismiss-reasons-label">not a fit because —</span>
-      <button class="act-btn" onclick="dismissJob(${idx}, 'comp')">comp too low</button>
-      <button class="act-btn" onclick="dismissJob(${idx}, 'seniority')">wrong seniority</button>
-      <button class="act-btn" onclick="dismissJob(${idx}, 'company')">not this company</button>
-      <button class="act-btn" onclick="dismissJob(${idx}, 'fit')">not a fit</button>
-      <button class="act-btn" onclick="dismissJob(${idx})" style="color:var(--muted);">skip</button>
+      <span class="dismiss-reasons-label">Why not?</span>
+      <button class="act-btn" onclick="dismissJob(${idx}, 'comp')">Pay too low</button>
+      <button class="act-btn" onclick="dismissJob(${idx}, 'seniority')">Wrong level</button>
+      <button class="act-btn" onclick="dismissJob(${idx}, 'company')">Not this company</button>
+      <button class="act-btn" onclick="dismissJob(${idx}, 'fit')">Not a fit</button>
+      <button class="act-btn" onclick="dismissJob(${idx})">Skip</button>
     </div>
-    <div class="job-actions-more" id="more-actions-${idx}" style="display:none;margin-top:6px;">
-      <button class="btn-cl" onclick="openCoverLetter(${idx})">✦ cover letter</button>
-      <button class="btn-cl" onclick="tailorResume(${idx})" style="background:rgba(52,211,153,0.08);border-color:rgba(52,211,153,0.3);color:var(--accent2);">✦ tailor resume</button>
-      ${j.description ? `<button class="act-btn" id="desc-btn-${idx}" onclick="toggleDesc(${idx})" style="font-size:10px;">▸ description</button>` : ''}
-      <button class="act-btn" onclick="toggleNotes(${idx})" style="font-size:10px;">✎ notes${j.notes ? ' •' : ''}</button>
+    <div class="job-actions-more" id="more-actions-${idx}" style="display:none;">
+      <div class="jc-actions">
+        ${link}
+        <select class="status-select${jobStatus ? ' status-' + jobStatus : ''}" id="status-${idx}" onchange="changeStatus('${escapeHtml(url)}', ${idx}, this.value)">
+          <option value=""${!jobStatus ? ' selected' : ''}>Track status</option>
+          <option value="applied"${jobStatus === 'applied' ? ' selected' : ''}>Applied</option>
+          <option value="phone_screen"${jobStatus === 'phone_screen' ? ' selected' : ''}>Phone screen</option>
+          <option value="interview"${jobStatus === 'interview' ? ' selected' : ''}>Interviewing</option>
+          <option value="final_round"${jobStatus === 'final_round' ? ' selected' : ''}>Final round</option>
+          <option value="offer"${jobStatus === 'offer' ? ' selected' : ''}>Offer</option>
+          <option value="rejected"${jobStatus === 'rejected' ? ' selected' : ''}>Rejected</option>
+          <option value="no_response"${jobStatus === 'no_response' ? ' selected' : ''}>No response</option>
+        </select>
+        <button class="act-btn" onclick="openCoverLetter(${idx})">Write a cover letter</button>
+        <button class="act-btn" onclick="tailorResume(${idx})">Tailor my resume</button>
+        ${j.description ? `<button class="act-btn" id="desc-btn-${idx}" onclick="toggleDesc(${idx})">Show description</button>` : ''}
+        <button class="act-btn" onclick="toggleNotes(${idx})">Notes${j.notes ? ' (1)' : ''}</button>
+        ${url && !isDeadUrl ? `<button class="act-btn" id="active-check-${idx}" onclick="checkActive(${idx}, '${escapeHtml(url)}')">Check it's still open</button><span id="active-status-${idx}" class="jc-salcheck"></span>` : ''}
+        <button class="act-btn" onclick="blockCompany('${(j.company || '').replace(/'/g, "\\'")}')">Hide this company</button>
+      </div>
+      <div class="jc-meta">
+        ${statusPill(j.status, j.status_detail, j.stale_penalty || 0)}
+        ${j.source ? '<span class="jc-src">From ' + j.source + '</span>' : ''}
+        ${j.url_is_search_page ? '<span class="jc-warnline" title="Links to a careers search page; search for this role there">Link goes to a search page</span>' : ''}
+        ${sal && j.salary_note ? '<span class="jc-src">Pay: ' + j.salary_note + '</span>' : ''}
+      </div>
+      ${j.score_reason ? '<div class="score-reason">' + j.score_reason + (j.industry_penalty > 0 ? ' (−' + j.industry_penalty + ' low industry match)' : '')
+        + (j.score_reason_prev ? ` <button class="jc-link" onclick="toggleReasonDiff(${idx})" id="reason-diff-btn-${idx}">what changed?</button><div id="reason-diff-${idx}" style="display:none;margin-top:4px;color:var(--muted);">Previously: ${j.score_reason_prev}</div>` : '')
+        + '</div>' : ''}
+      ${kwHitsHtml}
+      ${tags ? `<div class="tags">${tags}</div>` : ''}
     </div>
     ${j.description ? `<div id="desc-body-${idx}" class="job-desc-expanded" style="display:none;">${highlightKwsInText(j.description.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'), _resumeKwsCache)}</div>` : ''}
-    <div class="job-notes-wrap" id="notes-wrap-${idx}" style="margin-top:10px;display:${j.notes ? 'block' : 'none'}">
-      <textarea class="job-notes" id="notes-${idx}" placeholder="Add notes..." onblur="saveNotes('${escapeHtml(url)}', ${idx})" style="width:100%;background:var(--surface2);border:0.5px solid var(--border2);border-radius:6px;color:var(--sub);font-family:'IBM Plex Sans',sans-serif;font-size:13px;padding:8px 10px;resize:vertical;min-height:60px;outline:none;">${escapeHtml(j.notes || '')}</textarea>
+    <div class="job-notes-wrap" id="notes-wrap-${idx}" style="display:${j.notes ? 'block' : 'none'}">
+      <textarea class="job-notes" id="notes-${idx}" placeholder="Add notes..." onblur="saveNotes('${escapeHtml(url)}', ${idx})">${escapeHtml(j.notes || '')}</textarea>
     </div>
   </div>`;
   // Balance check: count <div vs </div — any mismatch means this card leaves a div unclosed,
@@ -2293,8 +2459,8 @@ function toggleMoreActions(idx) {
   const btn = document.getElementById('more-btn-' + idx);
   if (!div) return;
   const open = div.style.display !== 'none';
-  div.style.display = open ? 'none' : 'flex';
-  if (btn) btn.textContent = open ? '⋯ more' : '⋯ less';
+  div.style.display = open ? 'none' : 'block';
+  document.getElementById('job-' + idx)?.classList.toggle('expanded', !open);
 }
 
 function toggleReasonDiff(idx) {
@@ -2501,7 +2667,7 @@ function showToast(msg) {
   if (!toast) {
     toast = document.createElement('div');
     toast.id = 'jf-toast';
-    toast.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--border2);border-radius:8px;padding:9px 18px;font-family:IBM Plex Mono,monospace;font-size:12px;color:var(--sub);z-index:999;transition:opacity 0.3s;pointer-events:none;';
+    toast.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--border2);border-radius:8px;padding:9px 18px;font-family:"Source Sans 3",sans-serif;font-size:12px;color:var(--sub);z-index:999;transition:opacity 0.3s;pointer-events:none;';
     document.body.appendChild(toast);
   }
   toast.textContent = msg;
@@ -2551,8 +2717,8 @@ function renderIndustryChips() {
   // Always show All chip plus chips with >= 1 job
   const industries = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k]) => k);
   const total = currentJobs.length;
-  let html = `<span class="filter-lbl">Industry:</span>`;
-  html += `<button class="ind-chip${activeIndustryFilter === 'all' ? ' active' : ''}" onclick="setIndustryFilter('all')">All ${total}</button>`;
+  if (industries.length < 2) { row.innerHTML = ''; return; } // one industry: nothing to filter
+  let html = `<button class="ind-chip${activeIndustryFilter === 'all' ? ' active' : ''}" onclick="setIndustryFilter('all')">All industries ${total}</button>`;
   industries.forEach(ind => {
     const c = counts[ind] || 0;
     html += `<button class="ind-chip${activeIndustryFilter === ind ? ' active' : ''}" onclick="setIndustryFilter('${ind.replace(/'/g, "\\'")}')">${ind} ${c}</button>`;
@@ -2565,10 +2731,10 @@ function renderSourceChips() {
   if (!wrap) return;
   const atsCt  = currentJobs.filter(j => /Greenhouse|Lever|Ashby|Workable|Teamtailor|Recruitee|SmartRecruiters|Personio|Workday|BambooHR|Breezy|Eightfold|iCIMS|Jibe|SuccessFactors|Oracle|Rippling|Gem|Pinpoint|Remotive|RemoteOK|We Work Remotely|Himalayas|Hacker News|Rostr|Jobicy/i.test(j.source || '')).length;
   const webCt  = currentJobs.filter(j => !/Greenhouse|Lever|Ashby|Workable|Teamtailor|Recruitee|SmartRecruiters|Personio|Workday|BambooHR|Breezy|Eightfold|iCIMS|Jibe|SuccessFactors|Oracle|Rippling|Gem|Pinpoint|Remotive|RemoteOK|We Work Remotely|Himalayas|Hacker News|Rostr|Jobicy/i.test(j.source || '')).length;
-  if (!atsCt && !webCt) { wrap.innerHTML = ''; return; }
+  if ((!atsCt || !webCt) && activeSourceFilter === 'all') { wrap.innerHTML = ''; return; } // only worth showing when both kinds are present
   const chip = (id, label, ct) =>
     `<button class="src-chip${activeSourceFilter===id?' active':''}" onclick="setSourceFilter('${id}')">${label} ${ct}</button>`;
-  wrap.innerHTML = chip('all','All',currentJobs.length) + chip('ats','ATS',atsCt) + chip('web','Web',webCt);
+  wrap.innerHTML = chip('all','All sources',currentJobs.length) + chip('ats','Your companies',atsCt) + chip('web','The web',webCt);
 }
 
 function applyView() {
@@ -2700,6 +2866,7 @@ function updateTabCounts() {
   const currentUrls = new Set(currentJobs.map(j => j.url));
   document.getElementById('ctAll').textContent = visible.length || '';
   const ctNew = document.getElementById('ctNew'); if (ctNew) ctNew.textContent = newCount || '';
+  updateScanStatus(newCount);
   document.getElementById('ctFavs').textContent = [...favs].filter(u => currentUrls.has(u)).length || '';
   document.getElementById('ctApplied').textContent = [...applied].filter(u => currentUrls.has(u)).length || '';
   const ctTracker = document.getElementById('ctTracker'); if (ctTracker) ctTracker.textContent = Object.keys(statusMap).length || '';
@@ -2746,7 +2913,7 @@ function renderTracker() {
     jobs.forEach((j, rowIdx) => {
       const isDeadUrl = j.url && /[?&]error=true/i.test(j.url);
       const linkHtml = isDeadUrl
-        ? `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--danger);">expired</span>`
+        ? `<span style="font-family:'Source Sans 3',sans-serif;font-size:10px;color:var(--danger);">expired</span>`
         : j.url ? `<a class="tracker-link" href="${escapeHtml(j.url)}" target="_blank">view →</a>` : '';
       const d = j._statusData || {};
       const detailId = `tdet-${stage.key}-${rowIdx}`;
@@ -2811,7 +2978,7 @@ function renderFollowupBanner() {
   });
   if (!due.length) { banner.classList.remove('show'); return; }
   itemsEl.innerHTML = due.map(j =>
-    `<span class="followup-item"><a href="${escapeHtml(j.url)}" target="_blank" style="color:var(--accent);text-decoration:none;">${escapeHtml(j.title)}${j.company ? ' @ ' + escapeHtml(j.company) : ''}</a> <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted);">(${escapeHtml(j.followUpDate)})</span></span>`
+    `<span class="followup-item"><a href="${escapeHtml(j.url)}" target="_blank" style="color:var(--accent);text-decoration:none;">${escapeHtml(j.title)}${j.company ? ' @ ' + escapeHtml(j.company) : ''}</a> <span style="font-family:'Source Sans 3',sans-serif;font-size:10px;color:var(--muted);">(${escapeHtml(j.followUpDate)})</span></span>`
   ).join(' &nbsp;·&nbsp; ');
   banner.classList.add('show');
 }
@@ -2848,8 +3015,31 @@ function isAggregatorBoardUrl(url) {
 // Detect search-result / listing pages vs actual job-posting URLs. Module-level (was local to
 // runSearch) so loadCache can purge already-cached junk with the same rules, no rescan needed.
 const KNOWN_ATS_RE = /rippling\.com|jobs\.gem\.com|pinpointhq\.com|greenhouse\.io|lever\.co|ashbyhq\.com|workday\.com|icims\.com|taleo\.com|bamboohr\.com|smartrecruiters\.com|jobvite\.com|wellfound\.com|amazon\.jobs/i;
+// A company's whole job board on a hosted ATS (e.g. ats.rippling.com/quavo-inc/jobs), not one posting.
+// Web search sometimes returns these as if they were the job; the bare-/jobs rule in isSearchUrl
+// missed them because the company slug sits in front of /jobs.
+function isAtsBoardIndex(url) {
+  if (!url) return false;
+  try {
+    const u = new URL(url);
+    const h = u.hostname.toLowerCase();
+    const seg = u.pathname.toLowerCase().split('/').filter(Boolean);
+    if (/[?&](gh_jid|jobid|job_id)=/i.test(u.search)) return false;
+    if (h === 'ats.rippling.com') return seg.length <= 2 && (seg.length < 2 || seg[1] === 'jobs');
+    if (/(^|\.)greenhouse\.io$/.test(h)) return seg.length <= 1 || (seg.length === 2 && seg[1] === 'jobs');
+    if (h === 'jobs.lever.co' || h === 'jobs.eu.lever.co' || h === 'jobs.ashbyhq.com' || h === 'jobs.gem.com' || h === 'jobs.smartrecruiters.com') return seg.length <= 1;
+    if (h === 'apply.workable.com') return seg.length <= 1 || (seg.length === 2 && seg[1] === 'jobs');
+    if (/\.myworkdayjobs\.com$/.test(h)) return !seg.includes('job');
+    if (/\.(bamboohr\.com|breezy\.hr|recruitee\.com|teamtailor\.com|pinpointhq\.com|jobs\.personio\.(de|com))$/.test(h)) return seg.length === 0 || (seg.length === 1 && /^(careers|jobs|postings|en)$/.test(seg[0]));
+  } catch {}
+  return false;
+}
+const _isDirectJob = j => j._raw === true || / Direct$/.test(j.source || '');
+const _companyKey = c => String(c || '').toLowerCase().replace(/[,.]|\b(inc|llc|ltd|corp|co)\b/g, '').replace(/\s+/g, ' ').trim();
+
 function isSearchUrl(url) {
   if (!url) return false;
+  if (isAtsBoardIndex(url)) return true;
   try {
     const u = new URL(url);
     const p = u.pathname.toLowerCase().replace(/\/$/, '');
@@ -3418,10 +3608,10 @@ BAD examples: "podcast genre taxonomy" (too specific — use "taxonomy"), "smart
 Resume:
 ${resumeText}`;
   try {
-    const res = await anthroFetch({ model: document.getElementById('modelSelect')?.value || HAIKU_DEFAULT, max_tokens: 600, ..._samplingFor(document.getElementById('modelSelect')?.value || HAIKU_DEFAULT), messages: [{ role: 'user', content: prompt }] });
+    const res = await anthroFetch({ model: document.getElementById('modelSelect')?.value || HAIKU_DEFAULT, max_tokens: 1500, ..._samplingFor(document.getElementById('modelSelect')?.value || HAIKU_DEFAULT), messages: [{ role: 'user', content: prompt }] });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    const text = data.content?.[0]?.text || '';
+    const text = _respText(data);
     const m = text.match(/\{[\s\S]*\}/);
     if (!m) throw new Error('No JSON in response');
     const kws = JSON.parse(m[0]);
@@ -3442,7 +3632,7 @@ function resumeStatusHtml(kws) {
   const strongTags = (kws.strong || []).map(t => `<span style="background:rgba(62,201,232,0.15);color:var(--accent);padding:1px 5px;border-radius:3px;margin:1px 2px;display:inline-block;">${t}</span>`).join('');
   const goodTags   = (kws.good  || []).map(t => `<span style="background:rgba(52,211,153,0.12);color:var(--accent2);padding:1px 5px;border-radius:3px;margin:1px 2px;display:inline-block;">${t}</span>`).join('');
   const poorTags   = (kws.poor  || []).map(t => `<span style="background:rgba(248,113,113,0.12);color:var(--danger);padding:1px 5px;border-radius:3px;margin:1px 2px;display:inline-block;">${t}</span>`).join('');
-  return `✓ Resume analyzed, ${total} keywords active &nbsp;<button onclick="document.getElementById('resumeKwPanel').style.display=document.getElementById('resumeKwPanel').style.display==='none'?'block':'none'" style="background:none;border:none;color:var(--accent);cursor:pointer;font-family:'IBM Plex Mono',monospace;font-size:10px;padding:0;text-decoration:underline;">view →</button>
+  return `✓ Resume analyzed, ${total} keywords active &nbsp;<button onclick="document.getElementById('resumeKwPanel').style.display=document.getElementById('resumeKwPanel').style.display==='none'?'block':'none'" style="background:none;border:none;color:var(--accent);cursor:pointer;font-family:'Source Sans 3',sans-serif;font-size:10px;padding:0;text-decoration:underline;">view →</button>
 <div id="resumeKwPanel" style="display:none;margin-top:8px;line-height:2;">
   <div style="margin-bottom:4px;font-size:9px;letter-spacing:0.1em;text-transform:uppercase;color:var(--muted);">Strong match</div>
   <div style="margin-bottom:8px;">${strongTags || '<em style="color:var(--muted)">none</em>'}</div>
@@ -3569,9 +3759,9 @@ function renderIndustryList() {
       ondrop="_indDrop(event,${i})" ondragend="_indDragEnd()"
       style="cursor:grab;">
       <span style="color:var(--muted);font-size:13px;padding:0 4px;cursor:grab;user-select:none;">⠿</span>
-      <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted);min-width:18px;text-align:right;">${i+1}</span>
-      <span style="flex:1;font-size:13px;color:var(--text);">${item.label}${item.keywords ? `<span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);margin-left:7px;">${item.keywords}</span>` : ''}${isCustom ? `<span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--accent);background:var(--tag-bg);padding:1px 6px;border-radius:8px;margin-left:6px;">custom</span>` : ''}</span>
-      <span style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:${sc};min-width:34px;text-align:right;">${score}pt</span>
+      <span style="font-family:'Source Sans 3',sans-serif;font-size:10px;color:var(--muted);min-width:18px;text-align:right;">${i+1}</span>
+      <span style="flex:1;font-size:13px;color:var(--text);">${item.label}${item.keywords ? `<span style="font-family:'Source Sans 3',sans-serif;font-size:9px;color:var(--muted);margin-left:7px;">${item.keywords}</span>` : ''}${isCustom ? `<span style="font-family:'Source Sans 3',sans-serif;font-size:9px;color:var(--accent);background:var(--tag-bg);padding:1px 6px;border-radius:8px;margin-left:6px;">custom</span>` : ''}</span>
+      <span style="font-family:'Source Sans 3',sans-serif;font-size:11px;color:${sc};min-width:34px;text-align:right;">${score}pt</span>
       <button onclick="removeIndustry(${i})" title="Remove" style="background:none;border:none;cursor:pointer;color:var(--muted);font-size:14px;padding:2px 5px;transition:color 0.15s;" onmouseover="this.style.color='var(--danger)'" onmouseout="this.style.color='var(--muted)'">x</button>
     </div>`;
   }).join('');
@@ -4106,7 +4296,13 @@ function normalizeJobScore(j, minSal) {
   })();
   // Don't let a stale stored industry score keep a job's industry points up after reclassification.
   const _staleIndScore = j._raw === true ? 0 : (j.score_industry || 0);
-  const sIndustry2 = Math.min(20, Math.max(indFromRe.score, _staleIndScore));
+  let sIndustry2 = Math.min(20, Math.max(indFromRe.score, _staleIndScore));
+  // Web results with no description: the industry is the search model's guess from the title alone
+  // (Quavo, a fintech, came back as "Music" and scored 20/20). Cap the guess at half marks; a match on
+  // the company name itself still counts in full.
+  if (j._raw !== true && !j._slugIndustry && (j.description || '').length < 200) {
+    sIndustry2 = Math.max(Math.min(sIndustry2, 10), scoreIndustry(j.company || '', '').score);
+  }
   const company_tier = indFromRe.tier === 'tier1' ? 'tier1'
     : (indFromRe.score >= 14) ? 'tier2'
     : j.company_tier || indFromRe.tier;
@@ -4456,8 +4652,13 @@ function loadCache() {
     if (haikuLocUpdated) _saveAICache(_HAIKU_KEY, haikuCacheForLoc);
   }
   // Re-score with current weights so any scoring changes take effect immediately
+  const _cachedDirectCos = new Set(cached.jobs.filter(_isDirectJob).map(j => _companyKey(j.company)));
   currentJobs = cached.jobs.map(j => normalizeJobScore(j, minSal))
     .filter(j => {
+      if (!_isDirectJob(j) && isAtsBoardIndex(j.url) && _cachedDirectCos.has(_companyKey(j.company))) {
+        console.info(`[cache] Dropping web result "${j.title}" @ ${j.company}: links to the job list of a board the direct scan covers`);
+        return false;
+      }
       // Hard-drop confirmed-below-minimum salary jobs (same rule as live search)
       if (j.salary_max && j.salary_max < minSal * SALARY_FLOOR_FRACTION) {
         console.info(`[cache] Dropping "${j.title}" @ ${j.company} — salary $${Math.round(j.salary_max/1000)}k max below minimum`);
@@ -4492,8 +4693,8 @@ function loadCache() {
   document.getElementById('resultsToolbar').style.display = 'flex';
   document.getElementById('footnote').style.display = 'block';
   const cacheAgeHours = cached.ts ? (Date.now() - cached.ts) / 3600000 : 0;
-  const ageLabel = cacheAgeHours > 48 ? ` ⚠ ${Math.round(cacheAgeHours / 24)}d old, consider re-running` : ' (cached)';
-  document.getElementById('searchTime').textContent = new Date(cached.ts).toLocaleString() + ageLabel;
+  const ageLabel = cacheAgeHours > 48 ? `, ${Math.round(cacheAgeHours / 24)} days ago. Run a scan to refresh` : '';
+  document.getElementById('searchTime').textContent = new Date(cached.ts).toLocaleString('en-US', { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ageLabel;
   // Restore the dropped-jobs list and progress log persisted at scan-completion time — without
   // this, revisiting cached results (e.g. after a hard refresh) showed no "N filtered out" section
   // and no "expand log" link at all, even though the results themselves loaded fine from cache.
@@ -4821,11 +5022,10 @@ async function runSearch(dryRun = false, atsOnly = false) {
   const resume = getActiveResume();
   const location = describeLocationPref();
   const minSal = parseInt(document.getElementById('minSal').value) || 140000;
-  const btn = document.getElementById('goBtn');
+  const btn = document.getElementById(atsOnly ? 'atsScanBtn' : 'goBtn');
   const div = document.getElementById('results');
 
-  btn.disabled = true;
-  btn.textContent = dryRun ? 'Loading test data…' : atsOnly ? 'Scanning ATS…' : 'Searching...';
+  _scanBtnsBusy(btn, dryRun ? 'Loading sample jobs…' : atsOnly ? 'Scanning…' : 'Searching the web…');
   document.getElementById('stopBtn').style.display = dryRun ? 'none' : 'block';
   div.innerHTML = '';
   clearLog();
@@ -4840,9 +5040,8 @@ async function runSearch(dryRun = false, atsOnly = false) {
     setTimeout(() => {
       renderJobs(sampleJobs, minSal);
       document.getElementById('footnote').style.display = 'block';
-      document.getElementById('searchTime').textContent = 'Test data (no API call made)';
-      btn.disabled = false;
-      btn.textContent = 'Search open roles →';
+      document.getElementById('searchTime').textContent = 'never (these are sample jobs)';
+      _scanBtnsIdle();
     }, 600);
     return;
   }
@@ -4850,7 +5049,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
   const startTime = Date.now();
   const phases = ['Starting up…', 'Firing parallel searches', 'Scanning job boards & company careers', 'Checking AI/ML, gaming & broad tech', 'Scoring & deduplicating matches', 'Almost done'];
   const timerEl = document.createElement('div');
-  timerEl.style.cssText = 'font-family:IBM Plex Mono,monospace;font-size:12px;color:var(--muted);padding:1.5rem 0;';
+  timerEl.style.cssText = 'font-family:"Source Sans 3",sans-serif;font-size:12px;color:var(--muted);padding:1.5rem 0;';
   timerEl.textContent = 'Starting up… 0s';
   div.appendChild(timerEl);
   // _estTotalSecs starts as a rough guess (single free ATS scan is ~60-90s) and gets replaced
@@ -4877,9 +5076,8 @@ async function runSearch(dryRun = false, atsOnly = false) {
   if (!apiKey) {
     clearInterval(liveTimer);
     _scanRunning = false;
-    div.innerHTML = `<div class="err">No API key found.\n\nTo add your key, open the browser console and run:\n  localStorage.setItem('jf_key', 'sk-ant-...')\n\nThen refresh the page.</div>`;
-    btn.disabled = false;
-    btn.textContent = 'Search open roles →';
+    div.innerHTML = `<div class="err">There's no Anthropic key yet. Add one under Settings, then Anthropic key, or run the setup again.</div>`;
+    _scanBtnsIdle();
     document.getElementById('stopBtn').style.display = 'none';
     return;
   }
@@ -6584,7 +6782,12 @@ async function runSearch(dryRun = false, atsOnly = false) {
     const normTitle = t => t.toLowerCase()
       .replace(/\bsr\.?\s*/gi, 'senior ').replace(/\bjr\.?\s*/gi, 'junior ')
       .replace(/\bii\b|\biii\b/gi, '').replace(/[^\w\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    const _directCos = new Set(jobArrays.flat().filter(_isDirectJob).map(j => _companyKey(j.company)));
     let allJobs = jobArrays.flat().filter(j => {
+      if (!_isDirectJob(j) && isAtsBoardIndex(j.url) && _directCos.has(_companyKey(j.company))) {
+        logLine(`Dropped web result "${j.title}" @ ${j.company}: it links to the company's job list, and the direct scan already read that board`, 'filtered');
+        return false;
+      }
       if (isSuspiciousHostDomain(j.url)) {
         logLine(`Dropped likely-scam listing: "${j.title}" @ ${j.company} (hosted on ${new URL(j.url).hostname})`, 'filtered');
         return false;
@@ -7127,16 +7330,15 @@ async function runSearch(dryRun = false, atsOnly = false) {
 
     renderJobs(allJobs, minSal, searchDropped);
     document.getElementById('footnote').style.display = 'block';
-    document.getElementById('searchTime').textContent = new Date().toLocaleString();
+    document.getElementById('searchTime').textContent = new Date().toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' });
     // Keep this in sync with reality instead of a hand-maintained sentence in index.html —
     // the search count and direct-ATS source list have both drifted from a static description
     // more than once as sources/searches were added across sessions.
     const footnoteSummaryEl = document.getElementById('footnoteSummary');
     if (footnoteSummaryEl) {
-      const directAtsList = 'Greenhouse, Lever, Ashby, Workable, Teamtailor, Recruitee, SmartRecruiters, Personio, Workday, BambooHR, Breezy HR, Remotive, RemoteOK, We Work Remotely, Rostr, Jobicy, Himalayas, and Hacker News';
       footnoteSummaryEl.textContent = atsOnly
-        ? `Direct ATS scan (no AI search) across ${directAtsList}.`
-        : `Results from ${searches.length} parallel AI searches across LinkedIn, Wellfound, and company career pages (Apple, Amazon, Netflix, Disney+, Google, Meta, music labels, gaming studios), plus direct scans of ${directAtsList}.`;
+        ? 'These jobs come from the job boards of the companies you track.'
+        : `These jobs come from the job boards of the companies you track, plus ${searches.length} web searches.`;
     }
     collapseLog(allJobs.length, searchDropped.length);
 
@@ -7174,8 +7376,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
     abortController = null;
     _scanRunning = false;
     if (atsOnly) localStorage.setItem('jf_last_ats_scan', Date.now());
-    btn.disabled = false;
-    btn.textContent = 'Search open roles →';
+    _scanBtnsIdle();
     document.getElementById('stopBtn').style.display = 'none';
   }
 }
@@ -7327,6 +7528,7 @@ if (_savedProxy) {
   if (proxyStatus) { proxyStatus.textContent = 'Proxy active: ' + _savedProxy; proxyStatus.style.color = 'var(--accent2)'; }
 }
 checkATSAutoRefresh();
+updateScanStatus(0);
 renderFollowupBanner();
 
 // ── Window exports (required for HTML onclick= attributes) ────────────────────
@@ -7340,6 +7542,8 @@ window.closeSetupWizard      = closeSetupWizard;
 window.saveProfileAndClose   = saveProfileAndClose;
 window.wizardStep            = wizardStep;
 window.generateProfileSummary = generateProfileSummary;
+Object.assign(window, { openSettings, closeSettings });
+Object.assign(window, { wizNext, wizTestKey, wizResumeFile, wizSaveProfile, wizSuggestCompanies, wizAddCompany, wizFinishCompanies, wizRunFirstScan });
 window.setResumeMode         = setResumeMode;
 window.saveResumeEdits       = saveResumeEdits;
 window._saveProfileResumeHash = _saveProfileResumeHash;
