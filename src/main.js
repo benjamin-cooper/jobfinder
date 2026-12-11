@@ -4949,7 +4949,7 @@ function loadCache() {
         return false;
       }
       // Hard-drop confirmed-below-minimum salary jobs (same rule as live search)
-      if (j.salary_max && j.salary_max < minSal * SALARY_FLOOR_FRACTION) {
+      if (j.salary_max >= 10000 && j.salary_max < minSal * SALARY_FLOOR_FRACTION) {
         console.info(`[cache] Dropping "${j.title}" @ ${j.company} — salary $${Math.round(j.salary_max/1000)}k max below minimum`);
         return false;
       }
@@ -6500,7 +6500,11 @@ async function runSearch(dryRun = false, atsOnly = false) {
           location: 'Remote',
           url: j.applicationLink, source: 'Himalayas', type: j.employmentType || 'Full-time',
           description: stripHtml(j.description || '').slice(0, DESC_MAX),
-          ...(j.minSalary ? { salary_min: j.minSalary, salary_max: j.maxSalary || null, salary_note: 'listed in posting' } : {}),
+          ...(j.minSalary ? (() => {
+            // Himalayas gives hourly/monthly pay as-is ({minSalary: 45, salaryPeriod: 'hourly'}); annualise it
+            const mult = { hourly: 2080, daily: 260, weekly: 52, monthly: 12 }[String(j.salaryPeriod || '').toLowerCase()] || 1;
+            return { salary_min: Math.round(j.minSalary * mult), salary_max: j.maxSalary ? Math.round(j.maxSalary * mult) : null, salary_note: mult > 1 ? `listed as ${j.salaryPeriod} pay` : 'listed in posting' };
+          })() : {}),
           posted_at: j.pubDate ? new Date(j.pubDate * 1000).toISOString() : null,
           status: 'open', status_detail: `Active on Himalayas as of ${nowLabel}`,
           url_verified: true, score: 0
@@ -7375,7 +7379,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
     if (minSal > 0) {
       const salBefore = allJobs.length;
       allJobs = allJobs.filter(j => {
-        if (j.salary_max && j.salary_max < minSal * SALARY_FLOOR_FRACTION) {
+        if (j.salary_max >= 10000 && j.salary_max < minSal * SALARY_FLOOR_FRACTION) {
           // 15% buffer: drop only when clearly below, not just a rounding difference
           const fmt = `$${Math.round(j.salary_max / 1000)}k max`;
           logLine(`Dropped: "${j.title}" @ ${j.company} (salary ${fmt} below your minimum)`, 'filtered');
@@ -7417,8 +7421,10 @@ async function runSearch(dryRun = false, atsOnly = false) {
       // Gartner/Forrester-style "Director Analyst", "Sr Director Analyst", "VP Analyst" are individual research-analyst titles, not people managers
       const _icAnalyst = /\b(?:sr\.?\s+|senior\s+)?(?:director|vp|vice president),?\s+analyst\b/i.test(title);
       if (excl('engineering') && !_icAnalyst && swePattern.test(title)) {
-        logLine(`Dropped: "${title}" @ ${j.company} (software engineering role)`, 'filtered');
-        searchDropped.push({ ...j, _dropReason: 'SWE/engineering' });
+        const _why = /\bdirector\b|\bvp\b|vice.president|\bhead\s+of\b/i.test(title) ? 'Director / VP / Head of'
+          : /research|scientist/i.test(title) ? 'Research / ML scientist role' : 'Engineering role';
+        logLine(`Dropped: "${title}" @ ${j.company} (${_why.toLowerCase()})`, 'filtered');
+        searchDropped.push({ ...j, _dropReason: _why });
         return false;
       }
       if (_NOISE_TITLE_RE.test(title)) {
