@@ -2490,8 +2490,10 @@ function toggleLogGroup(type) {
   chevron.textContent = open ? '▶' : '▼';
 }
 
+let _lastLogMsg = '';
 function logLine(msg, type = '') {
   if (type === 'filtered' || type === 'capped') { addToGroup(type, msg); return; }
+  _lastLogMsg = msg;
   const log = document.getElementById('progress-log');
   log.style.display = 'block';
   const el = document.createElement('div');
@@ -4310,6 +4312,7 @@ let _scoringModelInUse = SCORING_MODEL;
 const _samplingFor = model => /^claude-haiku-5/.test(model || '') ? {} : { temperature: 0.2 };
 const AI_CEILING_BUFFER = 8; // points a job's score may exceed the AI scorer's own holistic score
 const _EXCERPT_FLAG_RE = /no (?:detailed )?(?:job )?description|description (?:is|was) (?:missing|not provided|truncated)|(?:posting|description) is truncated|truncated (?:posting|description)/i; // verdicts that blamed our own excerpt; re-read once
+const _SAYS_EXPIRED_RE = /(?:appears?|listing|posting|position|job)(?: (?:is|was|has been|to be))? (?:expired|closed|filled)|no longer (?:accepting|available|open)|posted (?:roughly |about |over )?(?:[3-9]\d\d|\d{4,}) days/i;
 const NO_LIST_DESC_RE = /Workday|Personio|SuccessFactors|Eightfold|iCIMS/; // sources whose job list has no description text
 // What the AI scorer reads per job: the opening, then the part of the posting that starts at the
 // requirements/qualifications heading (skipping boilerplate), plus any salary range. Was just the first 1500 chars.
@@ -4694,6 +4697,9 @@ function normalizeJobScore(j, minSal) {
   // at 76 with an active-looking "View posting" button, the dead-link badge easy to miss among the
   // other pills. Zeroing here makes the tier badge, sort order, and button styling (all driven off
   // `score`) correctly reflect it everywhere at once instead of needing a parallel UI-only fix.
+  // Web-search finds: the search often reports the listing as expired yet still returns it. Treat that
+  // like a dead link (hidden, and dropped on the next load unless you saved or applied to it).
+  if (!_isDirectJob(j) && _SAYS_EXPIRED_RE.test(j.status_detail || '')) j = { ...j, _deadLink: true };
   if (j._deadLink === true) normalized = 0;
   // Direct-fetch jobs that never actually got Claude's semantic read (either past the top-100
   // description-richness cutoff in scoreATSJobsWithClaude, or a Haiku batch call that errored and
@@ -4705,6 +4711,10 @@ function normalizeJobScore(j, minSal) {
   // reasonably, but can't present as a top-tier match until it's actually been checked.
   const _neverAiScored = !j._haikuScored; // AI-search-found jobs too: they used to skip scoring entirely and rank on rule scores alone
   if (_neverAiScored) normalized = Math.min(70, normalized);
+  // Web-search finds with no description: only the title has been judged, so they can't rank high, even
+  // when the link loads (job sites serve expired postings as normal pages). Implausibly high pay on top of
+  // that is the mark of a junk listing.
+  if (!_isDirectJob(j) && (j.description || '').length < 200) normalized = Math.min(j.salary_min >= 350000 ? 30 : 60, normalized);
   // Cap health/pharma/biotech industry jobs — strong title fit doesn't overcome domain mismatch
   const _isHealthIndustry = /health(care)?|medical|clinical|pharma|biotech|hospital/i.test(j.industry || '') ||
     /health(care)?|medical|clinical|pharma|biotech/i.test(j.company || '');
@@ -5349,13 +5359,31 @@ async function runSearch(dryRun = false, atsOnly = false) {
   // visibly wrong, for the remaining ~14 minutes of a real run. Phases now advance as a fraction
   // of the actual estimated total, and "Almost done" only appears once genuinely close to it.
   let _estTotalSecs = 75;
+  // Live status from what is really happening: every job-board request that finishes is counted, and when
+  // requests pause (scoring, searching) the latest log line is shown instead. The old text advanced on a
+  // fixed clock, so it said "Almost done" while the scan was still fetching boards.
+  let _boardsDone = 0, _lastBoardTick = Date.now();
+  let _boardsTotal = 900;
+  try { _boardsTotal = Math.max(50, _wizTrackedCount()); } catch {}
+  _lastLogMsg = '';
+  const _origFetch = window.fetch;
+  const _BOARD_URL_RE = /\/proxy\/|greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|teamtailor\.com|personio\.|smartrecruiters\.com|recruitee\.com|himalayas\.app|remotive|remoteok|weworkremotely|jobicy|rostr/i;
+  window.fetch = function (input, ...rest) {
+    const p = _origFetch.call(this, input, ...rest);
+    try {
+      const u = typeof input === 'string' ? input : (input?.url || String(input));
+      if (_BOARD_URL_RE.test(u) && !/anthropic\.com/.test(u)) { const tick = () => { _boardsDone++; _lastBoardTick = Date.now(); }; p.then(tick, tick); }
+    } catch {}
+    return p;
+  };
   const liveTimer = setInterval(() => {
     const secs = Math.floor((Date.now() - startTime) / 1000);
-    const frac = Math.min(1, secs / _estTotalSecs);
-    const phaseIdx = Math.min(Math.floor(frac * (phases.length - 1)), phases.length - 1);
     const mins = Math.floor(secs / 60), remSecs = secs % 60;
     const timeLabel = mins > 0 ? `${mins}m ${remSecs}s` : `${secs}s`;
-    timerEl.textContent = `${phases[phaseIdx]} ${timeLabel}`;
+    const boardsBusy = _boardsDone > 0 && Date.now() - _lastBoardTick < 6000;
+    const what = boardsBusy ? (_boardsDone >= _boardsTotal * 0.95 ? `Checked ${_boardsDone.toLocaleString()} job boards` : `Checked ${_boardsDone.toLocaleString()} of about ${_boardsTotal.toLocaleString()} job boards`)
+      : (_lastLogMsg || phases[Math.min(Math.floor(Math.min(1, secs / _estTotalSecs) * (phases.length - 2)), phases.length - 2)]);
+    timerEl.textContent = `${what} · ${timeLabel}`;
   }, 250);
 
   abortController = new AbortController();
@@ -5364,6 +5392,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
   const apiKey = getKey();
   if (!apiKey) {
     clearInterval(liveTimer);
+    window.fetch = _origFetch;
     _scanRunning = false;
     div.innerHTML = `<div class="err">There's no Anthropic key yet. Add one in Settings, under Claude, or run the setup again.</div>`;
     _scanBtnsIdle();
@@ -7679,6 +7708,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
     }
   } finally {
     clearInterval(liveTimer);
+    window.fetch = _origFetch;
     abortController = null;
     _scanRunning = false;
     if (atsOnly) localStorage.setItem('jf_last_ats_scan', Date.now());
