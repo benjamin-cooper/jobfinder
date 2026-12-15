@@ -30,7 +30,7 @@ On Mac and Windows the installer also asks two optional questions (both default 
 
 The installer prints how to turn these off again.
 
-To **update** later, run the same command again. Your settings and saved jobs are kept: they live in your browser and in a `.job-finder` folder in your home directory, not in the app folder.
+To **update** later, run the same command again. Your settings and saved jobs are kept: they live in your browser and in a `.job-finder` folder in your home directory, not in the app folder. The app tells you when a newer version is out (it checks a small file on GitHub once a day).
 
 If you didn't choose to run it in the background, **start it again** after closing it by opening the `JobFinder` folder in Terminal or PowerShell and running `npm start`.
 

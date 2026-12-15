@@ -31,6 +31,7 @@
     </div>
     <h1 id="headerTitle">Your jobs</h1>
     <p class="header-status" id="scanStatus"></p>
+    <p class="header-sub" id="updateNotice" hidden>A newer version of Job Finder is available. To update, run the install command again in Terminal or PowerShell. Your settings and saved jobs are kept. <button class="btn-small" onclick="copyUpdateCommand(this)">Copy command</button></p>
     <p class="header-sub" id="headerSub">Set up your profile to get started. <button class="link-btn" onclick="openSettings()">Change</button></p>
     <div class="scan-actions">
       <button class="btn-primary" id="atsScanBtn" onclick="runSearch(false, true)" title="Reads every tracked company's job board and scores new jobs">Scan now</button>

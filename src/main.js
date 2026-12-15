@@ -2322,7 +2322,7 @@ function updateScanStatus() {
   if (title) title.textContent = new Date().toLocaleDateString('en-US', { weekday: 'long' }) + "'s jobs";
   const el = document.getElementById('scanStatus');
   if (!el) return;
-  const last = Math.max(parseInt(localStorage.getItem('jf_last_ats_scan') || '0'), parseInt(localStorage.getItem('jf_last_scan') || '0'));
+  const last = Math.max(parseInt(localStorage.getItem('jf_last_ats_scan') || '0'), parseInt(localStorage.getItem('jf_last_scan') || '0'), LS.get(KEYS.cache)?.ts || 0);
   if (!last) { el.textContent = 'No scan yet. Scan now reads the job boards of every company you track.'; return; }
   const d = new Date(last), now = new Date();
   const days = Math.floor((new Date(now.toDateString()) - new Date(d.toDateString())) / 86400000);
@@ -7873,6 +7873,20 @@ if (_savedProxy) {
   if (proxyStatus) { proxyStatus.textContent = 'Proxy active: ' + _savedProxy; proxyStatus.style.color = 'var(--accent2)'; }
 }
 checkATSAutoRefresh();
+async function checkForUpdate() {
+  try {
+    const r = await fetch(`${BACKEND}/api/version`);
+    if (r.ok) document.getElementById('updateNotice').hidden = !(await r.json()).outdated;
+  } catch { /* backend not running: nothing to say */ }
+}
+window.copyUpdateCommand = async btn => {
+  const base = 'https://raw.githubusercontent.com/benjamin-cooper/jobfinder/main/';
+  const cmd = /Win/i.test(navigator.platform) ? `irm ${base}install.ps1 | iex` : `curl -fsSL ${base}install.sh | bash`;
+  try { await navigator.clipboard.writeText(cmd); btn.textContent = 'Copied'; }
+  catch { btn.replaceWith(Object.assign(document.createElement('code'), { textContent: cmd })); }
+};
+checkForUpdate();
+setInterval(checkForUpdate, 6 * 60 * 60 * 1000);
 updateScanStatus();
 // Keep "today" / "yesterday" and the day name right on a tab that stays open.
 setInterval(updateScanStatus, 60 * 1000);

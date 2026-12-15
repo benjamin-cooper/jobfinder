@@ -9,6 +9,21 @@ import path from 'path';
 import os from 'os';
 
 const PORT = Number(process.env.JF_PORT) || 4174;
+
+const VERSION_URL = 'https://raw.githubusercontent.com/benjamin-cooper/jobfinder/main/version.json';
+let _versionCheck = { until: 0, outdated: false };
+async function isOutdated() {
+  let mine;
+  try { mine = JSON.parse(fs.readFileSync(new URL('./version.json', import.meta.url), 'utf8')).version; } catch { return false; }
+  if (Date.now() < _versionCheck.until) return _versionCheck.outdated;
+  try {
+    const r = await fetch(VERSION_URL, { signal: AbortSignal.timeout(5000) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const latest = (await r.json()).version;
+    _versionCheck = { until: Date.now() + 86400000, outdated: !!latest && latest !== mine };
+  } catch { _versionCheck = { until: Date.now() + 3600000, outdated: false }; }
+  return _versionCheck.outdated;
+}
 const UI_PORT = Number(process.env.JF_UI_PORT) || PORT - 1;
 const STORE_DIR = process.env.JF_STORE_DIR || path.join(os.homedir(), '.job-finder');
 const STORE_FILE = path.join(STORE_DIR, 'store.json');
@@ -928,6 +943,16 @@ const server = http.createServer(async (req, res) => {
       // Network-level failure (DNS, timeout, refused) — treat as unknown, not necessarily dead
       res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ status: null, error: e.message }));
     }
+    return;
+  }
+
+  // ── Is this copy out of date? ────────────────────────────────────────────
+  // Published copies carry version.json (written by the publish step). Compare it with the one on GitHub,
+  // at most once a day. No version.json (a development copy) or no network means no notice.
+  if (url.pathname === '/api/version' && req.method === 'GET') {
+    const outdated = await isOutdated();
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ outdated }));
     return;
   }
 
