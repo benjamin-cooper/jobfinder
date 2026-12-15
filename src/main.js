@@ -2316,16 +2316,20 @@ function openSettings() {
 function closeSettings() { document.body.classList.remove('settings-open'); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('settings-open')) closeSettings(); });
 
-function updateScanStatus(newCount) {
+// The headline: today's day name, when the last scan of either kind ran, and how many jobs are new.
+function updateScanStatus() {
+  const title = document.getElementById('headerTitle');
+  if (title) title.textContent = new Date().toLocaleDateString('en-US', { weekday: 'long' }) + "'s jobs";
   const el = document.getElementById('scanStatus');
   if (!el) return;
-  const last = parseInt(localStorage.getItem('jf_last_ats_scan') || '0');
+  const last = Math.max(parseInt(localStorage.getItem('jf_last_ats_scan') || '0'), parseInt(localStorage.getItem('jf_last_scan') || '0'));
   if (!last) { el.textContent = 'No scan yet. Scan now reads the job boards of every company you track.'; return; }
   const d = new Date(last), now = new Date();
   const days = Math.floor((new Date(now.toDateString()) - new Date(d.toDateString())) / 86400000);
   const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase();
   const when = days === 0 ? 'today at ' + time : days === 1 ? 'yesterday at ' + time : days + ' days ago';
-  const n = newCount || 0;
+  const dismissed = getSet(KEYS.dismissed);
+  const n = currentJobs.filter(j => j.isNewThisSearch && !dismissed.has(j.url)).length;
   el.textContent = 'Your last scan ran ' + when + (n ? ' and found ' + n + ' new job' + (n === 1 ? '' : 's') + '.' : ' and found nothing new.');
 }
 
@@ -3142,7 +3146,7 @@ function updateTabCounts() {
   const currentUrls = new Set(currentJobs.map(j => j.url));
   document.getElementById('ctAll').textContent = visible.length || '';
   const ctNew = document.getElementById('ctNew'); if (ctNew) ctNew.textContent = newCount || '';
-  updateScanStatus(newCount);
+  updateScanStatus();
   document.getElementById('ctFavs').textContent = [...favs].filter(u => currentUrls.has(u)).length || '';
   document.getElementById('ctApplied').textContent = [...applied].filter(u => currentUrls.has(u)).length || '';
   const ctTracker = document.getElementById('ctTracker'); if (ctTracker) ctTracker.textContent = Object.keys(statusMap).length || '';
@@ -7696,6 +7700,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
 
     // Background dead-link check — HEAD request non-ATS URLs, flag 404/410 silently
     checkDeadLinks(allJobs, signal);
+    if (!dryRun) localStorage.setItem('jf_last_scan', Date.now());
 
   } catch (err) {
     clearInterval(liveTimer);
@@ -7712,6 +7717,8 @@ async function runSearch(dryRun = false, atsOnly = false) {
     abortController = null;
     _scanRunning = false;
     if (atsOnly) localStorage.setItem('jf_last_ats_scan', Date.now());
+    updateScanStatus();
+    updateATSAutoStatus();
     _saveSkippedTitles();
     _scanBtnsIdle();
     document.getElementById('stopBtn').style.display = 'none';
@@ -7866,7 +7873,10 @@ if (_savedProxy) {
   if (proxyStatus) { proxyStatus.textContent = 'Proxy active: ' + _savedProxy; proxyStatus.style.color = 'var(--accent2)'; }
 }
 checkATSAutoRefresh();
-updateScanStatus(0);
+updateScanStatus();
+// Keep "today" / "yesterday" and the day name right on a tab that stays open.
+setInterval(updateScanStatus, 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) updateScanStatus(); });
 // A tab left open for days still gets its daily scan.
 setInterval(checkATSAutoRefresh, 60 * 60 * 1000);
 // Tell the server a Job Finder tab is open, so the morning opener doesn't open a second one.
