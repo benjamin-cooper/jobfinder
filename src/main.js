@@ -7183,7 +7183,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
       seenKeys.add(key);
       return true;
     });
-    if (_unconfirmedWeb) logLine(`Hid ${_unconfirmedWeb} web find${_unconfirmedWeb === 1 ? '' : 's'} that copied onto listing sites like Indeed, with no job description to read`, 'filtered');
+    if (_unconfirmedWeb) logLine(`Hid ${_unconfirmedWeb} web find${_unconfirmedWeb === 1 ? '' : 's'} copied onto listing sites like Indeed, with no job description to read`, 'filtered');
 
     // Second-pass cross-source dedup: catches the same job reported twice by DIFFERENT sources —
     // e.g. the ATS board says "Content Quality Analyst, Music" and AI web search says "Content
