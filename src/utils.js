@@ -146,6 +146,9 @@ export function parseSalaryFromText(fullText) {
       cands.push({ salary_min: Math.round(h1 * 2080), salary_max: Math.round(h2 * 2080), salary_note: 'listed in posting (hourly × 2080)' });
       continue;
     }
+    // "$50-$150" (a fee, or a rate without "per hour") is not $50k-$150k: two small bare numbers need a k.
+    const small = x => parseInt(x.replace(/,/g, ''), 10) < 1000;
+    if (small(m[1]) && small(m[2]) && !/k/i.test(m[0] + after.slice(0, 2))) continue;
     const parseK = x => { const n = parseInt(x.replace(/,/g, '')); return n < 1000 ? n * 1000 : n; };
     const mn = parseK(m[1]), mx = parseK(m[2]);
     if (mn < 30000 || mx < mn || mx > 1500000) continue;

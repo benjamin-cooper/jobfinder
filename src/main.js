@@ -41,7 +41,7 @@ import {
 } from './industry-data.js';
 
 import {
-  _inOfficeRe, inOfficeRequired, _nonUsRe, _cacheNonUsRe, _LOC_NONUS, _LOC_UKEU, _expandLocCountryCode
+  _inOfficeRe, inOfficeRequired, _nonUsRe, descSaysNonUS, _LOC_NONUS, _LOC_UKEU, _expandLocCountryCode
 } from './location-data.js';
 
 import {
@@ -289,6 +289,9 @@ function getAddedTitles() {
 }
 // Scoring runs per job, so the regexes are built once per change.
 const _addedTitleRe = kind => { getAddedTitles(); return kind in _addedRe ? _addedRe[kind] : (_addedRe[kind] = _titleListRe(_addedCache[kind])); };
+// A value placed inside quotes in an onclick="…('here')" attribute. HTML-escaping alone isn't enough: the browser turns
+// &#39; back into ' before running the code, so quotes and backslashes are escaped for JavaScript first.
+const _jsStr = v => _escH(String(v ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/[\r\n\u2028\u2029]/g, ' '));
 const _escH = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const _normSkipTitle = t => t.replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/\s+[|–—]\s+.*$/, '')
   .replace(/\b(senior|sr\.?|junior|jr\.?|staff|principal|lead|associate|entry.level|i{1,3}|iv|[0-9]+)\b/gi, ' ')
@@ -735,6 +738,12 @@ async function anthroFetch(bodyObj, signal) {
   }
   return res;
 }
+// The text of a reply, or an error that says what went wrong (a failed call has no content to read).
+async function _replyText(res) {
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error?.message || 'HTTP ' + res.status);
+  return (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+}
 // Scraped job text can contain lone UTF-16 surrogates (e.g. a description cut mid-emoji); the API rejects those as invalid JSON.
 const _wellFormed = v => typeof v !== 'string' ? v : (v.toWellFormed ? v.toWellFormed() : v.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD'));
 const _bodyJson = o => JSON.stringify(o, (k, v) => _wellFormed(v));
@@ -833,7 +842,7 @@ async function verifyCompanySlugs(names, out) {
         .then(r => r.ok ? r.text().then(t => { const n = (t.match(/<item>/g) || []).length; if (n > 0) allResults.push({ name, ats: 'Teamtailor', slug, count: n }); }) : null).catch(()=>{})),
       // SmartRecruiters — company ID used in jobs.smartrecruiters.com/{id}/...
       ...candidates.map(slug => fetch(`https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(slug)}/postings?limit=1`)
-        .then(r => r.ok ? r.json().then(d => { const total = d.totalFound ?? (d.content || []).length; if (total >= 0) allResults.push({ name, ats: 'SmartRecruiters', slug, count: total }); }) : null).catch(()=>{})),
+        .then(r => r.ok ? r.json().then(d => { const total = d.totalFound ?? (d.content || []).length; if (total > 0) allResults.push({ name, ats: 'SmartRecruiters', slug, count: total }); }) : null).catch(()=>{})),
       // Generic ATS registry — proxy-backed HTML-parsed boards
       ...GENERIC_ATS.flatMap(a => candidates.map(slug =>
         fetch(`${BACKEND}/proxy/${a.proxy}?slug=${encodeURIComponent(slug)}`)
@@ -879,8 +888,6 @@ async function verifyCompanySlugs(names, out) {
   const atsColor = { Greenhouse: 'var(--accent2)', Lever: 'var(--accent)', Ashby: 'var(--info)', Workable: '#c084fc', Teamtailor: '#fb923c', Recruitee: '#34d399', SmartRecruiters: '#f97316', Workday: '#0875e1' };
   const byName = {};
   allResults.forEach(r => { (byName[r.name] = byName[r.name] || []).push(r); });
-  // SmartRecruiters answers for any slug, so its empty boards are noise once a real board has turned up
-  for (const n of Object.keys(byName)) if (byName[n].some(r => r.count > 0)) byName[n] = byName[n].filter(r => r.count > 0 || r.ats !== 'SmartRecruiters');
   out.innerHTML = Object.entries(byName).map(([name, rows]) =>
     `<div style="margin-bottom:8px;">
       <div style="color:var(--sub);font-size:10px;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:3px;">${escapeHtml(name)}</div>
@@ -890,8 +897,8 @@ async function verifyCompanySlugs(names, out) {
           <span style="color:var(--text);">${escapeHtml(r.slug)}</span>
           <span style="color:var(--muted)">${r.count} job${r.count !== 1 ? 's' : ''}</span>
           ${r.ats === 'Workday'
-            ? `<button onclick="addWorkdaySlugToList('${escapeHtml(name)}','${escapeHtml(r._wdTenant)}','${escapeHtml(r._wdBoard)}',${r._wdNum},this)" class="btn-small">+ Add</button>`
-            : `<button onclick="addSlugToList('${escapeHtml(r.ats)}','${escapeHtml(name)}','${escapeHtml(r.slug)}',this)" class="btn-small">+ Add</button>`
+            ? `<button onclick="addWorkdaySlugToList('${_jsStr(name)}','${_jsStr(r._wdTenant)}','${_jsStr(r._wdBoard)}',${r._wdNum},this)" class="btn-small">+ Add</button>`
+            : `<button onclick="addSlugToList('${_jsStr(r.ats)}','${_jsStr(name)}','${_jsStr(r.slug)}',this)" class="btn-small">+ Add</button>`
           }
         </div>`
       ).join('')}
@@ -1182,7 +1189,7 @@ function renderSavedSlugs() {
     `<span style="display:inline-flex;align-items:center;gap:4px;background:var(--surface2);border:1px solid var(--border2);border-radius:4px;padding:2px 6px;margin:2px 3px;font-family:'Source Sans 3',sans-serif;font-size:10px;">
       <span style="color:${ats==='workday'?'#0875e1':'var(--muted)'};font-size:9px;">${escapeHtml(label)}</span>
       <span style="color:var(--sub);">${escapeHtml(n)}</span>
-      <button onclick="removeSlug('${escapeHtml(ats)}','${escapeHtml(s)}')" title="Remove" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:11px;padding:0 0 0 2px;line-height:1;" onmouseover="this.style.color='var(--danger)'" onmouseout="this.style.color='var(--muted)'">✕</button>
+      <button onclick="removeSlug('${_jsStr(ats)}','${_jsStr(s)}')" title="Remove" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:11px;padding:0 0 0 2px;line-height:1;" onmouseover="this.style.color='var(--danger)'" onmouseout="this.style.color='var(--muted)'">✕</button>
     </span>`
   ).join('');
   const wasOpen = el.dataset.open === '1';
@@ -1557,7 +1564,8 @@ async function tailorResume(idx) {
   if (!apiKey) { alert('Please set your API key first.'); return; }
 
   // Toggle existing panel
-  const existing = document.getElementById('tailor-' + idx);
+  let existing = document.getElementById('tailor-' + idx);
+  if (existing?.dataset.failed) { existing.remove(); existing = null; }   // clicking again after an error retries
   if (existing) { existing.style.display = existing.style.display === 'none' ? 'block' : 'none'; return; }
 
   const card = document.getElementById('job-' + idx);
@@ -1584,7 +1592,7 @@ JOB:
 Title: ${j.title}
 Company: ${j.company}
 Location: ${j.location}
-${desc ? 'Description: ' + desc.slice(0, 500) : ''}
+${desc ? 'Description: ' + desc.slice(0, 6000) : ''}
 Why it matched: ${j.why || ''}
 
 RESUME:
@@ -1592,10 +1600,11 @@ ${resume}
 
 Give 4-6 specific, concise bullet points. Format each as "→ suggestion". No preamble.` }]
     });
-    const data = await res.json();
-    const text = data.content.filter(b => b.type === 'text').map(b => b.text).join('\n');
+    const text = await _replyText(res);
+    if (!text) throw new Error('Claude sent an empty reply. Try again.');
     div.innerHTML = '<div style="font-family:\'Source Sans 3\',sans-serif;font-size:10px;color:var(--accent);margin-bottom:8px;letter-spacing:0.05em;">RESUME TAILORING: ' + escapeHtml(j.company) + '</div><div style="white-space:pre-wrap;">' + escapeHtml(text) + '</div>';
   } catch(e) {
+    div.dataset.failed = '1';
     div.innerHTML = '<span style="color:var(--danger);font-size:12px;">Error: ' + escapeHtml(e.message) + '</span>';
   }
 }
@@ -1665,7 +1674,7 @@ function applyProfileToUI(s) {
   // Use candidate's name from resume textarea (first non-empty line); fall back to profile-derived label
   const resumeEl = document.getElementById('resume');
   const resumeName = resumeEl?.value?.split('\n').find(l => l.trim())?.trim();
-  const label = resumeName || 'Your Profile';
+  const label = resumeName && resumeName.length <= 60 ? resumeName : 'Your Profile';
   // Extract job title from profile summary: "Candidate: 10yr Employer, Job Title."
   const titleMatch = s?.match(/Candidate:[^,]+,\s*([^.]+)\./);
   const profileTitle = titleMatch?.[1]?.trim();
@@ -2072,12 +2081,31 @@ let _diskOk = false;
 
 // Called once at startup — loads all disk-backed keys into memory
 async function loadDiskStore() {
-  try {
-    const r = await fetch(`${BACKEND}/api/store`);
-    if (r.ok) { Object.assign(_disk, await r.json()); _diskOk = true; }
-  } catch { /* backend not running — fall back to localStorage silently */ }
+  // Retried: right after login or a restart the page can load before the backend is up, and falling back at once
+  // showed an empty list and kept that session's saves only in the browser, where the next load ignored them.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const r = await fetch(`${BACKEND}/api/store`);
+      if (r.ok) { Object.assign(_disk, await r.json()); _diskOk = true; return; }
+    } catch { /* not up yet, or not running */ }
+    await new Promise(res => setTimeout(res, 1000));
+  }
 }
 const _diskReady = loadDiskStore();
+
+// Each tab keeps its own copy of the saved data and writes whole lists back, so without this an older tab
+// would overwrite what a newer one saved. Every write is passed to the other open tabs.
+const _tabs = typeof BroadcastChannel === 'function' ? new BroadcastChannel('jf-store') : null;
+if (_tabs) _tabs.onmessage = async ({ data }) => {
+  await _diskReady;
+  _disk[data.k] = data.v;
+  if (_scanRunning) return;
+  if (data.k === 'jf_cache' && data.v?.jobs) {
+    const minSal = parseInt(document.getElementById('minSal')?.value) || 140000;
+    currentJobs = data.v.jobs.map(j => normalizeJobScore(j, minSal));
+  }
+  if (currentJobs.length) { updateTabCounts(); applyView(); }
+};
 
 const LS = {
   get: k => {
@@ -2087,6 +2115,7 @@ const LS = {
   set: (k, v) => {
     if (DISK_KEYS.has(k) && _diskOk) {
       _disk[k] = v;
+      _tabs?.postMessage({ k, v });
       fetch(`${BACKEND}/api/store/${encodeURIComponent(k)}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v),
       }).catch(() => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} });
@@ -2122,6 +2151,19 @@ const KEYS = {
 };
 
 function getSet(key) { return new Set(LS.get(key) || []); }
+// A job that needs you in an office somewhere else: its location names a place that isn't home, says nothing
+// about remote, and scored 0 for location. Vague locations ("United States", "3 Locations") are left alone.
+const _officeElsewhere = j => {
+  const loc = String(j.location || '').trim().toLowerCase();
+  return j.score_location === 0 && !getHomeRe().test(loc) && !/remote|anywhere|distributed/.test(loc)
+    && !/^(|unknown|united states( of america)?|usa?|us only|north america|americas?|\d+ locations?)$/.test(loc);
+};
+// Jobs to list and count. Anything you saved, applied to or are tracking always stays.
+function listedJobs() {
+  const dismissed = getSet(KEYS.dismissed);
+  const kept = new Set([...getSet(KEYS.favs), ...getSet(KEYS.applied), ...Object.keys(LS.get(KEYS.status) || {})]);
+  return currentJobs.filter(j => !dismissed.has(j.url) && (kept.has(j.url) || !_officeElsewhere(j)));
+}
 function saveSet(key, set) { LS.set(key, [...set]); }
 
 function markSeen(url) { if (!url) return; const s = getSet(KEYS.seen); s.add(url); saveSet(KEYS.seen, s); }
@@ -2328,8 +2370,7 @@ function updateScanStatus() {
   const days = Math.floor((new Date(now.toDateString()) - new Date(d.toDateString())) / 86400000);
   const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase();
   const when = days === 0 ? 'today at ' + time : days === 1 ? 'yesterday at ' + time : days + ' days ago';
-  const dismissed = getSet(KEYS.dismissed);
-  const n = currentJobs.filter(j => j.isNewThisSearch && !dismissed.has(j.url)).length;
+  const n = listedJobs().filter(j => j.isNewThisSearch).length;
   el.textContent = 'Your last scan ran ' + when + (n ? ' and found ' + n + ' new job' + (n === 1 ? '' : 's') + '.' : ' and found nothing new.');
 }
 
@@ -2640,7 +2681,7 @@ function jobCard(j, minSal, idx, ctx) {
   const link = isDeadUrl
     ? `<span style="font-family:'Source Sans 3',sans-serif;font-size:11px;color:var(--danger);border:1px solid rgba(248,113,113,0.35);border-radius:8px;padding:6px 14px;">Posting expired</span>`
     : url
-    ? `<a href="${escapeHtml(url)}" class="${linkClass}" target="_blank" id="link-${idx}" onclick="handlePostingClick(event, ${idx}, '${escapeHtml(url)}')"> ${linkLabel}</a>`
+    ? `<a href="${escapeHtml(url)}" class="${linkClass}" target="_blank" id="link-${idx}" onclick="handlePostingClick(event, ${idx}, '${_jsStr(url)}')"> ${linkLabel}</a>`
     : '';
 
   const dims = [
@@ -2664,17 +2705,17 @@ function jobCard(j, minSal, idx, ctx) {
     <div class="jc-main">
       <div class="job-title"><button class="jc-title-btn" onclick="toggleMoreActions(${idx})" id="more-btn-${idx}" title="Show actions">${j.title}</button>${isNew ? '<span class="new-badge">New</span>' : ''}</div>
       <div class="job-co"><b>${j.company}</b>, ${j.location}${j.location_unverified ? '<span title="Location from aggregator, may differ from actual posting" class="jc-q">(?)</span>' : ''}${j.loc_note ? '<span class="jc-locnote">' + j.loc_note + '</span>' : ''}</div>
-      <div class="why">${_toYou(j.why)}</div>
+      <div class="why">${_toYou(j.why || '')}</div>
       ${j.score_flag && j.score_flag !== 'null' ? '<div class="jc-flag"><b>Gap:</b> ' + _toYou(j.score_flag) + '</div>' : ''}
     </div>
     <div class="jc-side">
-      ${sal ? `<div class="sal">${sal}</div>${belowMin ? '<div class="jc-below">Under your minimum</div>' : ''}` : `<div class="jc-nosal">Pay not listed</div><button class="jc-link" onclick="checkSalary(${idx}, '${escapeHtml(url)}')">Check posting</button><span id="sal-check-${idx}" class="jc-salcheck"></span>`}
+      ${sal ? `<div class="sal">${sal}</div>${belowMin ? '<div class="jc-below">Under your minimum</div>' : ''}` : `<div class="jc-nosal">Pay not listed</div><button class="jc-link" onclick="checkSalary(${idx}, '${_jsStr(url)}')">Check posting</button><span id="sal-check-${idx}" class="jc-salcheck"></span>`}
       ${_age ? `<div class="jc-age${_ageOld ? ' old' : ''}" title="${!isNaN(_postedTs) ? 'Posted ' + new Date(_postedTs).toLocaleDateString() : 'First seen ' + new Date(j.firstSeen).toLocaleDateString()}${_ageOld ? ': older postings are more likely to be closed' : ''}">${_age}</div>` : ''}
     </div>
     <div class="fit">${_fitHtml}
       <div class="quick">
-        ${url && !isDeadUrl ? `<a href="${escapeHtml(url)}" class="qb qb-open" target="_blank" onclick="handlePostingClick(event, ${idx}, '${escapeHtml(url)}')">Open posting</a>` : ''}
-        <button class="qb ${isFav ? 'on' : ''}" id="fav-${idx}" onclick="toggleFavBtn('${escapeHtml(url)}', ${idx})">${isFav ? 'Saved' : 'Save'}</button>
+        ${url && !isDeadUrl ? `<a href="${escapeHtml(url)}" class="qb qb-open" target="_blank" onclick="handlePostingClick(event, ${idx}, '${_jsStr(url)}')">Open posting</a>` : ''}
+        <button class="qb ${isFav ? 'on' : ''}" id="fav-${idx}" onclick="toggleFavBtn('${_jsStr(url)}', ${idx})">${isFav ? 'Saved' : 'Save'}</button>
         <button class="qb no" id="dismiss-${idx}" onclick="toggleDismissReasons(${idx})">Not for me</button>
         <button class="qb qb-more" id="more-toggle-${idx}" onclick="toggleMoreActions(${idx})" aria-expanded="false">More ▾</button>
       </div>
@@ -2690,7 +2731,7 @@ function jobCard(j, minSal, idx, ctx) {
     <div class="job-actions-more" id="more-actions-${idx}" style="display:none;">
       <div class="jc-actions">
         ${url && !isDeadUrl ? '' : link}
-        <select class="status-select${jobStatus ? ' status-' + jobStatus : ''}" id="status-${idx}" onchange="changeStatus('${escapeHtml(url)}', ${idx}, this.value)">
+        <select class="status-select${jobStatus ? ' status-' + jobStatus : ''}" id="status-${idx}" onchange="changeStatus('${_jsStr(url)}', ${idx}, this.value)">
           <option value=""${!jobStatus ? ' selected' : ''}>Track status</option>
           <option value="applied"${jobStatus === 'applied' ? ' selected' : ''}>Applied</option>
           <option value="phone_screen"${jobStatus === 'phone_screen' ? ' selected' : ''}>Phone screen</option>
@@ -2704,8 +2745,8 @@ function jobCard(j, minSal, idx, ctx) {
         <button class="act-btn" onclick="tailorResume(${idx})">Tailor my resume</button>
         ${j.description ? `<button class="act-btn" id="desc-btn-${idx}" onclick="toggleDesc(${idx})">Show description</button>` : ''}
         <button class="act-btn" onclick="toggleNotes(${idx})">Notes${j.notes ? ' (1)' : ''}</button>
-        ${url && !isDeadUrl ? `<button class="act-btn" id="active-check-${idx}" onclick="checkActive(${idx}, '${escapeHtml(url)}')">Check it's still open</button><span id="active-status-${idx}" class="jc-salcheck"></span>` : ''}
-        <button class="act-btn" onclick="blockCompany('${(j.company || '').replace(/'/g, "\\'")}')">Hide this company</button>
+        ${url && !isDeadUrl ? `<button class="act-btn" id="active-check-${idx}" onclick="checkActive(${idx}, '${_jsStr(url)}')">Check it's still open</button><span id="active-status-${idx}" class="jc-salcheck"></span>` : ''}
+        <button class="act-btn" onclick="blockCompany('${_jsStr(j.company)}')">Hide this company</button>
       </div>
       <div class="jc-meta">
         ${statusPill(j.status, j.status_detail, j.stale_penalty || 0)}
@@ -2721,7 +2762,7 @@ function jobCard(j, minSal, idx, ctx) {
     </div>
     ${j.description ? `<div id="desc-body-${idx}" class="job-desc-expanded" style="display:none;">${highlightKwsInText(j.description.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'), _resumeKwsCache)}</div>` : ''}
     <div class="job-notes-wrap" id="notes-wrap-${idx}" style="display:${j.notes ? 'block' : 'none'}">
-      <textarea class="job-notes" id="notes-${idx}" placeholder="Add notes..." onblur="saveNotes('${escapeHtml(url)}', ${idx})">${escapeHtml(j.notes || '')}</textarea>
+      <textarea class="job-notes" id="notes-${idx}" placeholder="Add notes..." onblur="saveNotes('${_jsStr(url)}', ${idx})">${escapeHtml(j.notes || '')}</textarea>
     </div>
   </div>`;
   // Balance check: count <div vs </div — any mismatch means this card leaves a div unclosed,
@@ -2803,11 +2844,9 @@ async function checkSalary(idx, url) {
       tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }],
       messages: [{ role: 'user', content: 'Fetch this job posting and tell me the salary range if listed. URL: ' + url + '. Reply with ONLY the salary range (e.g. "$120k - $150k") or "not listed" if not found.' }]
     });
-    const data = await res.json();
-    const text = data.content.filter(b => b.type === 'text').map(b => b.text).join('').trim();
-    el.textContent = text || 'not found';
+    el.textContent = (await _replyText(res)) || 'not found';
   } catch(e) {
-    el.textContent = 'error';
+    el.textContent = 'check failed: ' + e.message.slice(0, 120);
   }
 }
 
@@ -2819,19 +2858,19 @@ async function checkActive(idx, url) {
   btn.textContent = 'checking...';
   status.textContent = '';
   const apiKey = getKey();
-  if (!apiKey) { btn.textContent = '⟳ verify active'; btn.disabled = false; return; }
+  if (!apiKey) { btn.textContent = 'Check it\'s still open'; btn.disabled = false; status.textContent = 'Add an API key in Settings first'; return; }
   try {
     const res = await anthroFetch({
       model: document.getElementById('modelSelect')?.value || 'claude-sonnet-4-6',
-      max_tokens: 50,
+      max_tokens: 400,
       tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }],
       messages: [{ role: 'user', content: `Fetch this URL and tell me if the job posting is still open and accepting applications: ${url}\nReply with ONLY one word: ACTIVE, CLOSED, or UNKNOWN.` }]
     });
-    const data = await res.json();
-    const text = data.content?.filter(b => b.type === 'text').map(b => b.text).join('').toUpperCase().trim() || '';
-    const isActive = text.includes('ACTIVE');
-    const isClosed = text.includes('CLOSED');
-    btn.textContent = '⟳ verify active';
+    const verdicts = (await _replyText(res)).toUpperCase().match(/\b(ACTIVE|INACTIVE|CLOSED|UNKNOWN)\b/g) || [];
+    const verdict = verdicts[verdicts.length - 1];   // the answer comes after any talk about searching
+    const isActive = verdict === 'ACTIVE';
+    const isClosed = verdict === 'CLOSED' || verdict === 'INACTIVE';
+    btn.textContent = 'Check it\'s still open';
     btn.disabled = false;
     if (isActive) {
       status.style.color = 'var(--accent2)';
@@ -2847,9 +2886,9 @@ async function checkActive(idx, url) {
       status.textContent = 'unclear';
     }
   } catch(e) {
-    btn.textContent = '⟳ verify active';
+    btn.textContent = 'Check it\'s still open';
     btn.disabled = false;
-    status.textContent = 'error';
+    status.textContent = 'check failed: ' + e.message.slice(0, 120);
   }
 }
 
@@ -2989,7 +3028,7 @@ function renderIndustryChips() {
   if (!row) return;
   // Count jobs per industry
   const counts = {};
-  currentJobs.forEach(j => {
+  listedJobs().forEach(j => {
     const ind = j.industry || 'Tech';
     counts[ind] = (counts[ind] || 0) + 1;
   });
@@ -3001,7 +3040,7 @@ function renderIndustryChips() {
   let html = `<button class="ind-chip${activeIndustryFilter === 'all' ? ' active' : ''}" onclick="setIndustryFilter('all')">All industries ${total}</button>`;
   industries.forEach(ind => {
     const c = counts[ind] || 0;
-    html += `<button class="ind-chip${activeIndustryFilter === ind ? ' active' : ''}" onclick="setIndustryFilter('${ind.replace(/'/g, "\\'")}')">${ind} ${c}</button>`;
+    html += `<button class="ind-chip${activeIndustryFilter === ind ? ' active' : ''}" onclick="setIndustryFilter('${_jsStr(ind)}')">${ind} ${c}</button>`;
   });
   row.innerHTML = html;
 }
@@ -3009,12 +3048,13 @@ function renderIndustryChips() {
 function renderSourceChips() {
   const wrap = document.getElementById('srcChips');
   if (!wrap) return;
-  const atsCt  = currentJobs.filter(j => /Greenhouse|Lever|Ashby|Workable|Teamtailor|Recruitee|SmartRecruiters|Personio|Workday|BambooHR|Breezy|Eightfold|iCIMS|Jibe|SuccessFactors|Oracle|Rippling|Gem|Pinpoint|Remotive|RemoteOK|We Work Remotely|Himalayas|Hacker News|Rostr|Jobicy/i.test(j.source || '')).length;
-  const webCt  = currentJobs.filter(j => !/Greenhouse|Lever|Ashby|Workable|Teamtailor|Recruitee|SmartRecruiters|Personio|Workday|BambooHR|Breezy|Eightfold|iCIMS|Jibe|SuccessFactors|Oracle|Rippling|Gem|Pinpoint|Remotive|RemoteOK|We Work Remotely|Himalayas|Hacker News|Rostr|Jobicy/i.test(j.source || '')).length;
+  const listed = listedJobs();
+  const atsCt  = listed.filter(j => /Greenhouse|Lever|Ashby|Workable|Teamtailor|Recruitee|SmartRecruiters|Personio|Workday|BambooHR|Breezy|Eightfold|iCIMS|Jibe|SuccessFactors|Oracle|Rippling|Gem|Pinpoint|Remotive|RemoteOK|We Work Remotely|Himalayas|Hacker News|Rostr|Jobicy/i.test(j.source || '')).length;
+  const webCt  = listed.filter(j => !/Greenhouse|Lever|Ashby|Workable|Teamtailor|Recruitee|SmartRecruiters|Personio|Workday|BambooHR|Breezy|Eightfold|iCIMS|Jibe|SuccessFactors|Oracle|Rippling|Gem|Pinpoint|Remotive|RemoteOK|We Work Remotely|Himalayas|Hacker News|Rostr|Jobicy/i.test(j.source || '')).length;
   if ((!atsCt || !webCt) && activeSourceFilter === 'all') { wrap.innerHTML = ''; return; } // only worth showing when both kinds are present
   const chip = (id, label, ct) =>
     `<button class="src-chip${activeSourceFilter===id?' active':''}" onclick="setSourceFilter('${id}')">${label} ${ct}</button>`;
-  wrap.innerHTML = chip('all','All sources',currentJobs.length) + chip('ats','Your companies',atsCt) + chip('web','The web',webCt);
+  wrap.innerHTML = chip('all','All sources',listed.length) + chip('ats','Your companies',atsCt) + chip('web','The web',webCt);
 }
 
 function applyView() {
@@ -3039,7 +3079,8 @@ function applyView() {
       }
     });
   }
-  let filtered = allKnownJobs;
+  const _listed = new Set(listedJobs());
+  let filtered = allKnownJobs.filter(j => j._fromSaved || dismissedSet.has(j.url) || _listed.has(j)); // jobCard itself leaves out dismissed ones
   if (activeIndustryFilter && activeIndustryFilter !== 'all') {
     filtered = filtered.filter(j => (j.industry || 'Tech') === activeIndustryFilter);
   }
@@ -3141,8 +3182,8 @@ function updateTabCounts() {
   const applied = getSet(KEYS.applied);
   const dismissed = getSet(KEYS.dismissed);
   const statusMap = LS.get(KEYS.status) || {};
-  const visible = currentJobs.filter(j => !dismissed.has(j.url));
-  const newCount = currentJobs.filter(j => j.isNewThisSearch && !dismissed.has(j.url)).length;
+  const visible = listedJobs();
+  const newCount = visible.filter(j => j.isNewThisSearch).length;
   const currentUrls = new Set(currentJobs.map(j => j.url));
   document.getElementById('ctAll').textContent = visible.length || '';
   const ctNew = document.getElementById('ctNew'); if (ctNew) ctNew.textContent = newCount || '';
@@ -3197,7 +3238,7 @@ function renderTracker() {
         : j.url ? `<a class="tracker-link" href="${escapeHtml(j.url)}" target="_blank">view →</a>` : '';
       const d = j._statusData || {};
       const detailId = `tdet-${stage.key}-${rowIdx}`;
-      const safeUrl = escapeHtml(j.url);
+      const safeUrl = _jsStr(j.url);
       html += `<div class="tracker-row">
         <div class="tracker-title" title="${escapeHtml(j.title || '')}">${escapeHtml(j.title || j.url)}</div>
         <div class="tracker-co" title="${escapeHtml(j.company || '')}">${escapeHtml(j.company) || '—'}</div>
@@ -4433,6 +4474,17 @@ function pmExperienceRequired(desc) {
 const _TALENT_POOL_TITLE_RE = /\b(talent (pool|community|network)|general application|join (our|the) (talent|network|community)|expression of interest|open application|evergreen)\b/i;
 const _TALENT_POOL_DESC_RE = /not an active (job )?opening|this is not (a|an) (active|current|open) (job|position|role|opening)|join(ing)? our talent (community|pool|network)|not (currently )?hiring for this/i;
 const _NOISE_TITLE_RE = /(call|contact)\s+cent(er|re)|people\s+(operations|partner|business\s+partner|ops)|human\s+resources|\bhr\b|talent\s+(acquisition|partner|management)|\brecruit(er|ing|ment)\b/i;
+// The title filters below come from the owner's preferences. For anyone else they only apply when their own
+// resume and profile show no sign of that line of work (an HR or bilingual job seeker must keep those roles).
+const _ownText = () => (getActiveResume() + ' ' + (localStorage.getItem('jf_profile_summary') || '')).toLowerCase();
+function _noiseTitle(title) {
+  if (!_NOISE_TITLE_RE.test(title)) return false;
+  return TUNED || !_NOISE_TITLE_RE.test(_ownText());
+}
+function _otherLanguageTitle(title) {
+  const m = _LANGUAGE_TITLE_RE.exec(title);
+  return !!m && (TUNED || !_ownText().includes(m[1].toLowerCase()));
+}
 function isTalentPoolPosting(job) {
   return _TALENT_POOL_TITLE_RE.test(job.title || '') || _TALENT_POOL_DESC_RE.test(String(job.description || '').slice(0, 3000));
 }
@@ -4533,7 +4585,7 @@ function normalizeJobScore(j, minSal) {
   const _descFull = (j.description || '').toLowerCase();
   // A location field that plainly says "Remote, US" is authoritative: a foreign office or city named somewhere in the company blurb
   // (Vanta "Tel Aviv", etc.) must not zero it. Bare "Remote" still gets the description scan ("remote in Colombia").
-  const isNonUS = _nonUsRe.test(loc) || (!_isCleanRemoteUS(j.location, true) && _nonUsRe.test(_descFull));
+  const isNonUS = _nonUsRe.test(loc) || (!_isCleanRemoteUS(j.location, true) && descSaysNonUS(j.description));
   const allowUKEU = getRegion().ukeu;
   const isBoston = getHomeRe().test(loc);
   let sLoc;
@@ -4551,10 +4603,10 @@ function normalizeJobScore(j, minSal) {
   // is a substring of "Eastern European", a real example found live (Nimble Gravity, isUKEU didn't
   // catch it either since \beurope\b doesn't match the adjective "European" — now fixed above by
   // adding europe(an) to _LOC_UKEU, so this case resolves via the isUKEU branch instead).
-  } else if (TUNED && /remote.*(est|eastern(?!\s*europe)|us.?only|us-only)/.test(loc)) sLoc = 35;
-  else if (TUNED && /remote/.test(loc) && !/(pst|mst|cst|pacific|mountain|central|west.?coast|uk|europe|latam|apac|emea)/.test(loc)) sLoc = 30;
+  } else if (TUNED && /remote.*(\b(?:est|edt)\b|\beastern(?!\s*europe)|\bus.?only\b)/.test(loc)) sLoc = 35;
+  else if (TUNED && /remote/.test(loc) && !/\b(pst|pdt|mst|cst|pacific|mountain|central|west.?coast|uk|europe|latam|apac|emea)\b/.test(loc)) sLoc = 30;
   // General mode: the user's own time zone (or "any") instead of the owner's Eastern-only rule
-  else if (!TUNED && /remote/.test(loc) && /(uk|europe|latam|apac|emea)/.test(loc)) sLoc = 0;
+  else if (!TUNED && /remote/.test(loc) && /\b(uk|europe|latam|apac|emea)\b/.test(loc)) sLoc = 0;
   else if (!TUNED && /remote/.test(loc) && remoteWrongTz(loc)) sLoc = 0;
   else if (!TUNED && /remote/.test(loc)) sLoc = (remoteHomeTz(loc) || /us.?only|us-only/.test(loc)) ? 35 : 30;
   else if (/remote/.test(loc)) sLoc = 0;
@@ -4732,7 +4784,7 @@ function normalizeJobScore(j, minSal) {
   // Cap health/pharma/biotech industry jobs — strong title fit doesn't overcome domain mismatch
   const _isHealthIndustry = /health(care)?|medical|clinical|pharma|biotech|hospital/i.test(j.industry || '') ||
     /health(care)?|medical|clinical|pharma|biotech/i.test(j.company || '');
-  if (_isHealthIndustry) normalized = Math.min(62, normalized);
+  if (TUNED && _isHealthIndustry) normalized = Math.min(62, normalized);   // the owner's preference, not every user's
   // Constraint-violation ceiling: capping score_role/score_seniority alone wasn't enough —
   // location (35 max) + salary (15 max) + industry (20 max) can still total ~70 points on their
   // own, letting a hard-mismatched role land at 80+ "strong match" even with role/seniority
@@ -4910,7 +4962,7 @@ function loadCache() {
       const descText = (j.description || '') + ' ' + (locEntry?._desc_tail || '');
       const descContradicted = !!inOfficeRequired(descText);
       // Also catch non-US country names in description (e.g. "remote in Colombia" where j.location = "Remote")
-      const descNonUS = _cacheNonUsRe.test(descText);
+      const descNonUS = descSaysNonUS(descText);
       if (descContradicted || descNonUS) {
         if (j.url && locEntry) { delete locCache[j.url]; locInvalidated = true; }
         if (descNonUS) console.info(`[cache] Non-US location in description for "${j.title}" @ ${j.company} — zeroing score`);
@@ -4996,9 +5048,9 @@ function loadCache() {
         return false;
       }
       if (isTalentPoolPosting(j)) return false;
-      if (_LANGUAGE_TITLE_RE.test(j.title || '')) return false;
+      if (_otherLanguageTitle(j.title || '')) return false;
       if (/\.jobs\.personio\.\w+\/job\/?$/i.test(j.url || '')) return false; // old Personio links with no job id (always 404) — a scan re-adds them correctly
-      if (_NOISE_TITLE_RE.test(j.title || '')) return false;
+      if (_noiseTitle(j.title || '')) return false;
       if (!empTypeAllowsJob(j)) return false; // contract/part-time jobs already saved before the type check learned the posting's wording
       return true;
     });
@@ -5378,7 +5430,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
   // Live status from what is really happening: every job-board request that finishes is counted, and when
   // requests pause (scoring, searching) the latest log line is shown instead. The old text advanced on a
   // fixed clock, so it said "Almost done" while the scan was still fetching boards.
-  let _boardsDone = 0, _lastBoardTick = Date.now();
+  let _boardsDone = 0, _boardsFailed = 0, _lastBoardTick = Date.now(), _keptPrevious = false;
   let _boardsTotal = 900;
   try { _boardsTotal = Math.max(50, _wizTrackedCount()); } catch {}
   _lastLogMsg = '';
@@ -5388,7 +5440,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
     const p = _origFetch.call(this, input, ...rest);
     try {
       const u = typeof input === 'string' ? input : (input?.url || String(input));
-      if (_BOARD_URL_RE.test(u) && !/anthropic\.com/.test(u)) { const tick = () => { _boardsDone++; _lastBoardTick = Date.now(); }; p.then(tick, tick); }
+      if (_BOARD_URL_RE.test(u) && !/anthropic\.com/.test(u)) { const tick = ok => { _boardsDone++; _lastBoardTick = Date.now(); if (!ok) _boardsFailed++; }; p.then(r => tick(r.status < 500), () => tick(false)); }
     } catch {}
     return p;
   };
@@ -5969,7 +6021,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
               if (et.includes('contract') || et.includes('freelanc') || et.includes('temp')) return 'Contract';
               return 'Full-time';
             })(),
-            _wkSlug: slug, _shortcode: j.shortcode,
+            _wkSlug: slug, _shortcode: j.shortcode, posted_at: j.published_on || j.created_at || null,
             description: stripHtml(j.description || '').replace(/\s+/g, ' ').trim().slice(0, DESC_MAX), salary_min: null, salary_max: null, salary_note: null,
             status: 'open', status_detail: `Active on Workable as of ${nowLabel}`,
             url_verified: true, score: 0, _slugIndustry: _ind || null
@@ -6027,6 +6079,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
           const isRemote = /remote|fully/i.test(g('remoteStatus'));
           return {
             title: g('title'), body: g('description'), id: g('guid'),
+            posted_at: g('pubDate') ? new Date(g('pubDate')).toJSON() : null,
             links: { careersite_job_url: g('link') },
             location: isRemote ? 'Remote' : [city, country].filter(Boolean).join(', '),
           };
@@ -6052,7 +6105,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
             return {
               _raw: true, title, company: name, location: loc,
               url: j.links?.careersite_job_url || `https://${slug}.teamtailor.com/jobs/${jid}`,
-              source: 'Teamtailor Direct', type: 'Full-time',
+              source: 'Teamtailor Direct', type: 'Full-time', posted_at: j.posted_at || null,
               description: (() => { const raw = j.attributes?.body || j.body || j.description || ''; return raw ? stripHtml(raw).replace(/\s+/g, ' ').trim().slice(0, DESC_MAX) : ''; })(),
               salary_min: null, salary_max: null, salary_note: null,
               status: 'open', status_detail: `Active on Teamtailor as of ${nowLabel}`,
@@ -6119,11 +6172,18 @@ async function runSearch(dryRun = false, atsOnly = false) {
     const rawSR = (_srFetch.length === 0) ? [] : (await Promise.allSettled(_srFetch.map(async ([name, companyId]) => {
       try {
         const locRe = _buildLocRe();
-        const r = await fetch(`https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(companyId)}/postings?limit=100`, { signal });
+        const page = offset => fetch(`https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(companyId)}/postings?limit=100&offset=${offset}`, { signal });
+        const r = await page(0);
         if (!r.ok) { _srFailed.push(`${name} (${r.status})`); return []; }
         _srOk++;
         const d = await r.json();
         const jobs = d.content || [];
+        // 100 per page; big boards (NielsenIQ lists 400+) were cut off at the first one.
+        for (let offset = 100; offset < Math.min(d.totalFound || 0, 1000); offset += 100) {
+          const next = await page(offset);
+          if (!next.ok) break;
+          jobs.push(...((await next.json()).content || []));
+        }
         return jobs
           .filter(j => kwRe.test(j.name) && !excludeRe.test(j.name))
           .filter(j => {
@@ -6216,7 +6276,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
               department: dept, url, source: 'Personio', type: 'Full-time',
               description,
               ...(() => { const s = parseSalaryFromText(description); return s.salary_min ? s : {}; })(),
-              posted_at: null, status: 'open',
+              posted_at: pos.querySelector('createdAt')?.textContent?.trim() || null, status: 'open',
               status_detail: `Active on Personio as of ${nowLabel}`,
               url_verified: true, score: 0
             }];
@@ -7412,11 +7472,11 @@ async function runSearch(dryRun = false, atsOnly = false) {
     const translationBefore = allJobs.length;
     allJobs = allJobs.filter(j => {
       const title = j.title || '';
-      if (_LANGUAGE_TITLE_RE.test(title)) {
+      if (_otherLanguageTitle(title)) {
         searchDropped.push({ ...j, _dropReason: 'Language-specific role' });
         return false;
       }
-      if (/\btranslator\b|\binterpreter\b|\blanguage\s+(teacher|tutor|instructor|specialist)\b|\btranslation\s+(spec|coord|work|proj|serv)/i.test(title)) {
+      if ((TUNED || !/translat|interpret/.test(_ownText())) && /\btranslator\b|\binterpreter\b|\blanguage\s+(teacher|tutor|instructor|specialist)\b|\btranslation\s+(spec|coord|work|proj|serv)/i.test(title)) {
         searchDropped.push({ ...j, _dropReason: 'Language translation' });
         return false;
       }
@@ -7478,7 +7538,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
         searchDropped.push({ ...j, _dropReason: _why });
         return false;
       }
-      if (_NOISE_TITLE_RE.test(title)) {
+      if (_noiseTitle(title)) {
         logLine(`Dropped: "${title}" @ ${j.company} (HR / call-center / recruiting title)`, 'filtered');
         searchDropped.push({ ...j, _dropReason: 'HR / call-center / recruiting' });
         return false;
@@ -7652,6 +7712,17 @@ async function runSearch(dryRun = false, atsOnly = false) {
       return { ...updated, location_unverified: locUnverified, status_detail: statusDetail };
     });
 
+    // No connection, or it dropped partway: most boards failed, so these results are a fraction of the real
+    // list. Saving them would wipe the last good one and mark everything "new" next time.
+    const _previous = LS.get(KEYS.cache);
+    if (_previous?.jobs?.length && (!navigator.onLine || (_boardsDone > 20 && _boardsFailed > _boardsDone / 2) || (!allJobs.length && _boardsFailed))) {
+      logLine(`Couldn't reach most job boards (${_boardsFailed} of ${_boardsDone} requests failed), so your last results were kept. Check your connection and scan again.`, 'warn');
+      clearInterval(liveTimer);
+      _keptPrevious = true;
+      applyView();
+      return;
+    }
+
     // Tag jobs that are new since the last search
     const prevUrls = new Set(LS.get(KEYS.prevUrls) || []);
     allJobs = allJobs.map(j => ({
@@ -7734,7 +7805,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
     window.fetch = _origFetch;
     abortController = null;
     _scanRunning = false;
-    if (atsOnly) localStorage.setItem('jf_last_ats_scan', Date.now());
+    if (atsOnly && !_keptPrevious) localStorage.setItem('jf_last_ats_scan', Date.now()); // a failed scan is retried
     updateScanStatus();
     updateATSAutoStatus();
     _saveSkippedTitles();
@@ -7774,6 +7845,7 @@ document.getElementById('clModal').addEventListener('click', e => { if (e.target
 
 async function generateCoverLetter() {
   if (!currentJob) return;
+  const job = currentJob;   // the window can be closed and reopened on another job while Claude writes
   const resume = getActiveResume();
   const btn = document.getElementById('btnGenerate');
   const indicator = document.getElementById('genIndicator');
@@ -7809,19 +7881,20 @@ Company: ${currentJob.company}
 Location: ${currentJob.location}
 Why it's a match: ${currentJob.why}
 Tags/Skills: ${(currentJob.tags || []).join(', ')}
+${currentJob.description ? 'Job description: ' + currentJob.description.slice(0, 6000) : ''}
 ${currentJob.url ? 'Posting URL: ' + currentJob.url : ''}
 
 Write a compelling cover letter. Be specific — reference actual projects and results from the resume by name and connect it to what this company/role needs.`;
 
   try {
     const clKey = getKey();
-    if (!clKey) { output.innerHTML = `<span style="color:#ffa199">No API key set. Open console and run: localStorage.setItem('jf_key', 'sk-ant-...')</span>`; btn.disabled = false; indicator.classList.remove('show'); return; }
+    if (!clKey) { output.innerHTML = `<span style="color:#ffa199">There's no Anthropic key yet. Add one in Settings, under Claude.</span>`; btn.disabled = false; indicator.classList.remove('show'); return; }
     const res = await anthroFetch({ model: 'claude-sonnet-4-6', max_tokens: 1000, system: sys, messages: [{ role: 'user', content: msg }] });
-    if (!res.ok) throw new Error('API error ' + res.status);
-    const data = await res.json();
-    output.textContent = data.content.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+    const letter = await _replyText(res);
+    if (!letter) throw new Error('Claude sent an empty reply. Try again.');
+    if (currentJob === job) output.textContent = letter;
   } catch (err) {
-    output.innerHTML = `<span style="color:#ffa199">Error: ${err.message}</span>`;
+    if (currentJob === job) output.innerHTML = `<span style="color:#ffa199">Error: ${escapeHtml(err.message)}</span>`;
   } finally {
     btn.disabled = false;
     indicator.classList.remove('show');

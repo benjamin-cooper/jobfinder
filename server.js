@@ -157,7 +157,16 @@ function readBody(req) {
   });
 }
 
-const server = http.createServer(async (req, res) => {
+// This server holds your saved data and fetches pages on request, so only this computer may use it. It listens
+// on the loopback addresses only, and refuses requests made by other websites open in your browser (Origin), or
+// that arrive under another host name (Host, which is how a DNS-rebinding page would reach it).
+const _LOCAL_HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`, `[::1]:${PORT}`]);
+const _UI_ORIGINS = new Set([`http://localhost:${UI_PORT}`, `http://127.0.0.1:${UI_PORT}`]);
+
+async function handle(req, res) {
+  if (!_LOCAL_HOSTS.has(req.headers.host) || (req.headers.origin && !_UI_ORIGINS.has(req.headers.origin))) {
+    res.writeHead(403); res.end('Forbidden'); return;
+  }
   res.setHeader('Access-Control-Allow-Origin', `http://localhost:${UI_PORT}`);
   res.setHeader('Access-Control-Expose-Headers', 'X-Cache'); // lets the scanner tell a fresh board read from a last-good copy
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
@@ -692,8 +701,11 @@ const server = http.createServer(async (req, res) => {
           const loc = _decode((c.match(/field-label">\s*[^<]*Location[^<]*<\/span>\s*(?:<\/dt>\s*<dd[^>]*>)?\s*<span[^>]*>\s*([^<]+?)\s*<\/span>/i) || [])[1]);
           const arr = _decode((c.match(/Workplace Arrangement<\/dt>\s*<dd[^>]*>\s*(?:<span[^>]*>)?\s*([^<]+)/i) || [])[1]);
           const teaser = _decode((c.match(/<div class="col-xs-12 description">([\s\S]*?)<\/div>/) || [])[1]);
+          // Some portals (Liberty Mutual) put the pay range in the card and no location at all.
+          const pay = k => (c.match(new RegExp(k + ' Salary</dt>\\s*<dd[^>]*>\\s*<span[^>]*>\\s*(?:[A-Z]{3}\\s*)?\\$([\\d,]+)')) || [])[1];
+          const range = pay('Minimum') && pay('Maximum') ? ` Salary range: $${pay('Minimum')} - $${pay('Maximum')}` : '';
           let href = _decode(a[1]).replace(/([?&])in_iframe=1&?/, '$1').replace(/[?&]$/, '');
-          byId.set(a[2], { title, url: href, location: /remote/i.test(arr) && !/remote/i.test(loc) ? `Remote - ${loc}` : loc, type: 'Full-time', department: '', description: teaser });
+          byId.set(a[2], { title, url: href, location: /remote/i.test(arr) && !/remote/i.test(loc) ? `Remote - ${loc}` : loc, type: 'Full-time', department: '', description: teaser + range });
         }
       }
       return [...byId.values()];
@@ -783,7 +795,11 @@ const server = http.createServer(async (req, res) => {
       const base = `https://api.rippling.com/platform/api/ats/v1/board/${slug}/jobs`;
       const r = await fetch(base, { headers: { ..._ATS_UA, Accept: 'application/json' } });
       if (!r.ok) { const e = new Error(`Rippling ${r.status}`); e.status = r.status === 404 ? 404 : 502; throw e; }
-      const list = (await r.json()).filter(j => j && j.uuid && !/talent pool/i.test(j.name || '')).slice(0, 150);
+      // Each posting needs its own request, so at most 150 are read. On a bigger board, titles that look like the
+      // searched kinds of work go first instead of whatever happens to be listed first.
+      const wanted = new RegExp(_ATS_TERMS.join('|').replace(/ /g, '.?'), 'i');
+      const list = (await r.json()).filter(j => j && j.uuid && !/talent pool/i.test(j.name || ''))
+        .sort((a, b) => wanted.test(b.name || '') - wanted.test(a.name || '')).slice(0, 150);
       const out = [];
       await _pool(list, 6, async j => {
         const d = await (await fetch(`${base}/${j.uuid}`, { headers: { ..._ATS_UA, Accept: 'application/json' } })).json();
@@ -1000,7 +1016,8 @@ const server = http.createServer(async (req, res) => {
 
   const storeKeyMatch = url.pathname.match(/^\/api\/store\/(.+)$/);
   if (storeKeyMatch) {
-    const key = decodeURIComponent(storeKeyMatch[1]);
+    let key;
+    try { key = decodeURIComponent(storeKeyMatch[1]); } catch { res.writeHead(400); res.end('Bad key'); return; }
     const store = readStore();
 
     if (req.method === 'POST') {
@@ -1024,8 +1041,10 @@ const server = http.createServer(async (req, res) => {
   }
 
   res.writeHead(404); res.end('Not found');
-});
+}
 
-server.listen(PORT, () => {
+http.createServer(handle).listen(PORT, '127.0.0.1', () => {
   console.log(`  ➜  Backend: http://localhost:${PORT}`);
 });
+http.createServer(handle).on('error', () => {}).listen(PORT, '::1'); // "localhost" may resolve to either
+

@@ -14,7 +14,7 @@ export const _inOfficeRe = /\bin[- ]?office\b|\bon[- ]?site\b|in person\b|office
  * Zeroes the location score component when a job's location string mentions
  * a non-US geography.
  */
-export const _nonUsRe = /india|noida|bangalore|bengaluru|hyderabad|mumbai|delhi|pune|chennai|kolkata|singapore|\bphilippines\b|manila|\bpakistan\b|\bchina\b|beijing|shanghai|\bjapan\b|tokyo|south.?korea|seoul|\bisrael\b|tel.?aviv|\bturkey\b|istanbul|\bsouth africa\b|johannesburg|toronto|vancouver|montreal|ottawa|calgary|edmonton|winnipeg|halifax|\bontario\b|\bquebec\b|\balberta\b|\bmanitoba\b|\bsaskatchewan\b|nova scotia|new brunswick|british columbia|\bcanada\b|\bmexico\b|brazil|s[aã]o.paulo|\bargentina\b|sydney|melbourne|brisbane|\baustralia\b|\bnew zealand\b|auckland|wellington|colombia|bogot[aá]|\bperu\b|\bchile\b|santiago|\becuador\b|\bvenezuela\b|caracas|\bcosta rica\b|\bpanama\b|\bguatemala\b|\bbolivia\b|\buruguay\b|\bparaguay\b|\bjamaica\b|\btrinidad\b|\bbarbados\b|\blatam\b|latin america|south america|bahrain|manama|\buae\b|dubai|abu dhabi|saudi arabia|riyadh|jeddah|\bqatar\b|doha|kuwait|jordan|amman|lebanon|beirut|\begypt\b|cairo|morocco|casablanca|\boman\b|muscat|\biraq\b|baghdad|nigeria|lagos|kenya|nairobi|ghana|accra|\bvietnam\b|ho chi minh|hanoi|\bthailand\b|bangkok|malaysia|kuala lumpur|indonesia|jakarta|\brussia\b|moscow|ukraine|kyiv|\bpakistan\b|emea|middle east/i;
+export const _nonUsRe = /belgrade|\bserbia\b|\barmenia\b|yerevan|india(?!na)|noida|bangalore|bengaluru|hyderabad|mumbai|delhi|pune|chennai|kolkata|singapore|\bphilippines\b|manila|\bpakistan\b|\bchina\b|beijing|shanghai|\bjapan\b|tokyo|south.?korea|seoul|\bisrael\b|tel.?aviv|\bturkey\b|istanbul|\bsouth africa\b|johannesburg|toronto|vancouver|montreal|ottawa|calgary|edmonton|winnipeg|halifax|\bontario\b|\bquebec\b|\balberta\b|\bmanitoba\b|\bsaskatchewan\b|nova scotia|new brunswick|british columbia|\bcanada\b|\bmexico\b|brazil|s[aã]o.paulo|\bargentina\b|sydney|melbourne|brisbane|\baustralia\b|\bnew zealand\b|auckland|wellington|colombia|bogot[aá]|\bperu\b|\bchile\b|santiago|\becuador\b|\bvenezuela\b|caracas|\bcosta rica\b|\bpanama\b|\bguatemala\b|\bbolivia\b|\buruguay\b|\bparaguay\b|\bjamaica\b|\btrinidad\b|\bbarbados\b|\blatam\b|latin america|south america|bahrain|manama|\buae\b|dubai|abu dhabi|saudi arabia|riyadh|jeddah|\bqatar\b|doha|kuwait|jordan|amman|lebanon|beirut|\begypt\b|cairo|morocco|casablanca|\boman\b|muscat|\biraq\b|baghdad|nigeria|lagos|kenya|nairobi|ghana|accra|\bvietnam\b|ho chi minh|hanoi|\bthailand\b|bangkok|malaysia|kuala lumpur|indonesia|jakarta|\brussia\b|moscow|ukraine|kyiv|\bpakistan\b|emea|middle east/i;
 
 /**
  * Non-US terms for loadCache's per-description scan.
@@ -84,4 +84,15 @@ export function inOfficeRequired(text) {
     if (_inOfficeRe.test(sent)) return sent;
   }
   return null;
+}
+
+// Does a description say the JOB is outside the US? A foreign city in the company blurb ("offices in Bangalore,
+// London, New York") is not that, so only a sentence about where this role or its holder is counts, and one that
+// also names the US doesn't.
+const _ROLE_PLACE_CUE = String.raw`(?:remote\s*(?:in|from|within|\(|[-–—:,])|(?:role|position|job)\s+is\s+(?:fully\s+)?(?:remote\s+)?(?:(?:based|located)\s+)?in|(?:must|should|need to|you['’]?ll|you will|you are|candidates?)\s+(?:be\s+)?(?:based|located|reside|residing|live|living)\s+(?:in|out of)|(?:role|position)\s+(?:based|located)\s+in|remote\s+(?:role|position|job)\s+(?:(?:based|located)\s+)?in|location\s*:|(?:authori[sz]ed|eligible) to work in)`;
+let _rolePlaceRe = null;
+export function descSaysNonUS(desc) {
+  _rolePlaceRe ||= new RegExp(`${_ROLE_PLACE_CUE}[^.;]{0,40}?(?:${_LOC_NONUS})`, 'i');
+  return String(desc || '').split(/(?<=[.;!?])\s+|\s•\s/).some(sent =>
+    _rolePlaceRe.test(sent) && !/[Uu]nited [Ss]tates|\bU\.?S\.?A?\b/.test(sent));
 }

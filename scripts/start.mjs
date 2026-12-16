@@ -10,11 +10,12 @@ const NODE = JSON.stringify(process.execPath);
 execSync(`${NODE} scripts/prune-dead-slugs.mjs --write`, { cwd: root, stdio: 'inherit' });
 execSync(`${NODE} ${JSON.stringify(path.join('node_modules', 'vite', 'bin', 'vite.js'))} build`, { cwd: root, stdio: 'inherit' });
 
-// Kill any stale processes on our ports before starting
+// Stop a stale copy still listening on our ports. Listeners only: without that, lsof also lists whatever is
+// connected to them, and the browser showing the app got killed too.
 const UI_PORT = Number(process.env.JF_UI_PORT) || 4173;
 process.env.JF_UI_PORT = String(UI_PORT);
 process.env.JF_PORT = String(UI_PORT + 1);
-if (process.platform !== 'win32') { try { execSync(`lsof -ti:${UI_PORT},${UI_PORT + 1} | xargs kill -9`, { cwd: root, stdio: 'ignore' }); } catch {} }
+if (process.platform !== 'win32') { try { execSync(`lsof -ti:${UI_PORT},${UI_PORT + 1} -sTCP:LISTEN | xargs kill -9`, { cwd: root, stdio: 'ignore' }); } catch {} }
 await new Promise(r => setTimeout(r, 500));
 
 // JOBFINDER_NO_OPEN is set when running as a background service
