@@ -5722,72 +5722,93 @@ async function runSearch(dryRun = false, atsOnly = false) {
     const _gFetch   = Object.fromEntries(GENERIC_ATS.map(a => [a.key, filterSlugsByIndustry(a.getSlugs()).filter(([, s]) => !_gDead[a.key].has(s))]));
     const _gOk      = Object.fromEntries(GENERIC_ATS.map(a => [a.key, 0]));
 
-    // Greenhouse — parallel fetch all slugs; individual job descriptions fetched below
-    // _ghFailed tracks slugs that threw (network/timeout/parse error) as opposed to succeeding
-    // with zero keyword matches — these look identical in the aggregate "N/M active" summary,
-    // which made a company's entire board silently vanish from results indistinguishable from
-    // "no open roles matched right now." Surfacing which slugs actually failed makes missing
-    // coverage (like a real posting at a company we track) diagnosable from the log instead of
-    // requiring a manual curl/proxy investigation every time.
-    const _ghFailed = [];
-    const _ghStats = []; // [board, jobsOnBoard, passedKeywordFilter] — makes "board scanned but nothing matched" visible
-    const rawGH = await Promise.all(_ghFetch.map(async ([name, slug, _ind]) => {
+    // ── Company job boards ──────────────────────────────────────────────────
+    // Every reader below goes through _readBoards and uses the same keyword, place and record helpers, so a fix
+    // made here reaches every board. Each reader holds only what is particular to that system.
+    const _wanted = title => kwRe.test(title) && !excludeRe.test(title);
+    // Remote, anywhere, just "United States", or not stated: could be done from anywhere.
+    const _openPlace = place => {
+      const p = (place || '').trim();
+      return !p || /remote|anywhere|worldwide/i.test(p) || /^(united\s+states(\s+of\s+america)?|usa?|north\s+america)$/i.test(p);
+    };
+    const _reachable = place => _openPlace(place) || getHomeRe().test((place || '').trim());
+    // The fields every listing read straight from a company board has.
+    const _listing = (ats, company, fields) => ({
+      _raw: true, company, ...fields,
+      status: 'open', status_detail: `Active on ${ats} as of ${nowLabel}`, url_verified: true, score: 0,
+    });
+    const _payIn = text => {
+      const sal = parseSalaryFromText(text);
+      return sal.salary_min ? sal : {};
+    };
+    const _proxyUrl = (route, slug) => `${BACKEND}/proxy/${route}?slug=${encodeURIComponent(slug)}`;
+    // Reads every board in `slugs` at once. A board that fails is noted in `failed` and yields nothing, so one board
+    // can't sink the rest. `gone(response, entry)` returns true for a board that no longer exists (and remembers it).
+    const _readBoards = async (slugs, { request, read, failed, gone }) => (await Promise.all(slugs.map(async entry => {
       try {
-        const r = await fetch(`${BACKEND}/proxy/gh?slug=${encodeURIComponent(slug)}`, { signal });
-        if (!r.ok) { if (r.status === 404) _newDeadGh.add(slug); else _ghFailed.push(`${name} (${r.status})`); return []; }
-        const d = await r.json();
-        const _ghAll = d.jobs || [];
-        const _ghKw = _ghAll.filter(j => kwRe.test(j.title) && !excludeRe.test(j.title));
-        _ghStats.push([name, _ghAll.length, _ghKw.length]);
-        return _ghKw
+        const r = await request(entry);
+        if (gone?.(r, entry)) return [];
+        if (!r.ok) { failed.push(`${entry[0]} (${r.status})`); return []; }
+        return await read(r, entry);
+      } catch (e) { failed.push(`${entry[0]} (${e?.message || 'error'})`); return []; }
+    }))).flat();
+    const _firstFew = (list, n) => list.slice(0, n).join(', ') + (list.length > n ? '…' : '');
+    const _logResponded = (label, ok, asked, matches, failed) =>
+      logLine(`${label}: ${ok}/${asked} boards responded · ${matches} keyword matches${failed.length ? ` · ${failed.length} failed: ${_firstFew(failed, 5)}` : ''}`, ok === 0 ? 'warn' : 'done');
+    // Greenhouse, Lever and Ashby also report boards that have jobs but none matching, so that is visible rather than silent.
+    // `stats` holds [board, jobsOnBoard, passedKeywordFilter].
+    const _logRead = (label, stats, failed) => {
+      if (failed.length) logLine(`${label}: ${failed.length} board${failed.length > 1 ? 's' : ''} failed to fetch: ${_firstFew(failed, 8)}`, 'filtered');
+      const tot = stats.reduce((a, s) => a + s[1], 0), kw = stats.reduce((a, s) => a + s[2], 0);
+      const idle = stats.filter(s => s[1] > 0 && s[2] === 0);
+      logLine(`${label}: ${stats.length} boards read, ${tot} jobs listed, ${kw} matched keywords; ${idle.length} board${idle.length === 1 ? '' : 's'} had jobs but no keyword match${idle.length ? ' (' + _firstFew(idle.map(s => `${s[0]} ${s[1]}`), 6) + ')' : ''}`, 'filtered');
+    };
+    const _matching = (stats, name, all, titleOf) => {
+      const kept = all.filter(j => _wanted(titleOf(j)));
+      stats.push([name, all.length, kept.length]);
+      return kept;
+    };
+
+    // Greenhouse — the list has no descriptions; they are fetched per job further down.
+    const _ghFailed = [], _ghStats = [];
+    const _readGreenhouse = slugs => _readBoards(slugs, {
+      failed: _ghFailed,
+      request: ([, slug]) => fetch(_proxyUrl('gh', slug), { signal }),
+      gone: (r, [, slug]) => r.status === 404 && !!_newDeadGh.add(slug),
+      read: async (r, [name, slug, ind]) => {
+        const all = (await r.json()).jobs || [];
+        return _matching(_ghStats, name, all, j => j.title)
           .filter(j => !_buildLocRe().test((j.location?.name || '').toLowerCase()))
-          .filter(j => {
-            const loc = (j.location?.name || '').trim();
-            if (!loc || /remote|anywhere|worldwide/i.test(loc) || /^(united\s+states(\s+of\s+america)?|usa?|north\s+america)$/i.test(loc.trim())) return true;
-            return getHomeRe().test(loc);
-          })
+          .filter(j => _reachable(j.location?.name))
           .map(j => {
             const ghLoc = j.location?.name || '';
             const ghIsRemote = /remote/i.test(ghLoc);
-            return {
-              _raw: true, _ghSlug: slug, _ghId: j.id,
-              title: j.title, company: name,
-              location: ghLoc,
+            return _listing('Greenhouse', name, {
+              _ghSlug: slug, _ghId: j.id,
+              title: j.title, location: ghLoc,
               // GH has no workplaceType field — flag non-remote so Haiku re-checks city/onsite signals
               location_unverified: !ghIsRemote,
-              // Store original ATS location so loadCache can detect city-based misreads after Haiku
-              // overwrites j.location with "Remote"
+              // Original ATS location, so loadCache can detect city-based misreads after Haiku writes "Remote"
               _atsLocation: ghIsRemote ? undefined : ghLoc,
               url: j.absolute_url || '', source: 'Greenhouse Direct', type: 'Full-time',
               posted_at: j.first_published || j.created_at || j.updated_at || null,
-              status: 'open', status_detail: `Active on Greenhouse as of ${nowLabel}`,
-              url_verified: true, score: 0, _slugIndustry: _ind || null
-            };
+              _slugIndustry: ind || null,
+            });
           });
-      } catch (e) { _ghFailed.push(`${name} (${e?.message || 'error'})`); return []; }
-    }));
-    if (_ghFailed.length) logLine(`Greenhouse: ${_ghFailed.length} board${_ghFailed.length > 1 ? 's' : ''} failed to fetch: ${_ghFailed.slice(0, 8).join(', ')}${_ghFailed.length > 8 ? '…' : ''}`, 'filtered');
-    {
-      const tot = _ghStats.reduce((a, s) => a + s[1], 0), kw = _ghStats.reduce((a, s) => a + s[2], 0);
-      const idle = _ghStats.filter(s => s[1] > 0 && s[2] === 0);
-      logLine(`Greenhouse: ${_ghStats.length} boards read, ${tot} jobs listed, ${kw} matched keywords; ${idle.length} board${idle.length === 1 ? '' : 's'} had jobs but no keyword match${idle.length ? ' (' + idle.slice(0, 6).map(s => `${s[0]} ${s[1]}`).join(', ') + (idle.length > 6 ? '…' : '') + ')' : ''}`, 'filtered');
-    }
+      },
+    });
+    const rawGH = await _readGreenhouse(_ghFetch);
+    _logRead('Greenhouse', _ghStats, _ghFailed);
 
-    // Lever — parallel fetch all slugs (description included in list endpoint response)
-    // _levFailed mirrors _ghFailed above: a thrown/non-404 error and a genuine zero-keyword-match
-    // both surface as an empty array in the "N/M active" summary otherwise, silently hiding real
-    // proxy/network failures behind what looks like "this company just has no matching roles."
-    const _levFailed = [];
-    const _levStats = []; // [board, jobsOnBoard, passedKeywordFilter]
-    const rawLev = await Promise.all(_levFetch.map(async ([name, slug, _ind]) => {
-      try {
-        const r = await fetch(`${BACKEND}/proxy/lever?slug=${encodeURIComponent(slug)}`, { signal });
-        if (!r.ok) { if (r.status === 404) _newDeadLev.add(slug); else _levFailed.push(`${name} (${r.status})`); return []; }
+    // Lever — descriptions come with the list.
+    const _levFailed = [], _levStats = [];
+    const _readLever = slugs => _readBoards(slugs, {
+      failed: _levFailed,
+      request: ([, slug]) => fetch(_proxyUrl('lever', slug), { signal }),
+      gone: (r, [, slug]) => r.status === 404 && !!_newDeadLev.add(slug),
+      read: async (r, [name, , ind]) => {
         const d = await r.json();
-        const _levAll = Array.isArray(d) ? d : [];
-        const _levKw = _levAll.filter(j => kwRe.test(j.text) && !excludeRe.test(j.text));
-        _levStats.push([name, _levAll.length, _levKw.length]);
-        return _levKw
+        return _matching(_levStats, name, Array.isArray(d) ? d : [], j => j.text)
           .filter(j => {
             const t = getEmpTypes();
             const commit = (j.categories?.commitment || '').toLowerCase();
@@ -5796,221 +5817,122 @@ async function runSearch(dryRun = false, atsOnly = false) {
             if (/internship/i.test(commit)) return false; // always drop internships
             return t.full;
           })
-          // Lever provides an authoritative `country` field directly — no text-regex guessing
-          // needed, unlike Greenhouse. Found via a real example: a WMG "Data Scientist" posting
-          // had workplaceType:"remote" and country:"CA" (Ontario/British Columbia), which the old
-          // filter passed through unconditionally since it only checked country/city for non-remote
-          // jobs — any remote-but-non-US Lever posting slipped through entirely regardless of country.
+          // Lever gives an authoritative country, which catches "remote" roles that are really in another country.
           .filter(j => !j.country || /^(us|usa)$/i.test(j.country))
           .filter(j => {
             const wt = (j.workplaceType || '').toLowerCase();
-            if (wt === 'remote' || !wt) return true;
-            const city = (j.categories?.location || '').trim();
-            if (!city || /remote|anywhere|worldwide/i.test(city) || /^(united\s+states(\s+of\s+america)?|usa?|north\s+america)$/i.test(city.trim())) return true;
-            return getHomeRe().test(city);
+            return wt === 'remote' || !wt || _reachable(j.categories?.location);
           })
-          .map(j => ({
-            _raw: true, title: j.text, company: name,
-            location: (() => {
-              // workplaceType is more reliable than categories.location for remote/onsite
-              const wt = (j.workplaceType || '').toLowerCase();
-              const catLoc = (j.categories?.location || '').trim();
-              if (wt === 'remote') return catLoc && !/^remote/i.test(catLoc) ? `Remote – ${catLoc}` : 'Remote';
-              if (wt === 'hybrid') return catLoc ? `Hybrid – ${catLoc}` : 'Hybrid';
-              if (wt === 'onsite') return catLoc || 'On-site';
-              return catLoc; // fallback: use whatever Lever says
-            })(),
-            // Flag for Haiku re-check: onsite/hybrid Lever roles often have the city in their description
-            location_unverified: !['remote'].includes((j.workplaceType || '').toLowerCase()),
-            // Store original location so loadCache can detect city-based misreads after Haiku overwrites it
-            _atsLocation: ['remote'].includes((j.workplaceType || '').toLowerCase()) ? undefined : (j.categories?.location || '').trim() || undefined,
-            url: j.hostedUrl || j.applyUrl || '', source: 'Lever Direct', type: 'Full-time',
-            ...(() => {
-              // Lever v0 ?mode=json: main text in j.description; extra sections (Requirements,
-              // Compensation, etc.) in j.lists[]. Salary often lives in a list section.
-              const mainText = stripHtml(j.description);
-              const listsText = (Array.isArray(j.lists) ? j.lists : [])
-                .map(l => stripHtml(l.content || l.text || '')).join(' ');
-              const levFullText = (mainText + ' ' + listsText).replace(/\s+/g, ' ').trim();
-              const levSal = parseSalaryFromText(levFullText);
-              return {
-                description: levFullText.slice(0, DESC_MAX),
-                salary_min: levSal.salary_min || null,
-                salary_max: levSal.salary_max || null,
-                salary_note: levSal.salary_note || null,
-              };
-            })(),
-            posted_at: j.createdAt ? new Date(j.createdAt).toISOString() : null,
-            status: 'open', status_detail: `Active on Lever as of ${nowLabel}`,
-            url_verified: true, score: 0, _slugIndustry: _ind || null
-          }));
-      } catch (e) { _levFailed.push(`${name} (${e?.message || 'error'})`); return []; }
-    }));
-    if (_levFailed.length) logLine(`Lever: ${_levFailed.length} board${_levFailed.length > 1 ? 's' : ''} failed to fetch: ${_levFailed.slice(0, 8).join(', ')}${_levFailed.length > 8 ? '…' : ''}`, 'filtered');
-    {
-      const tot = _levStats.reduce((a, s) => a + s[1], 0), kw = _levStats.reduce((a, s) => a + s[2], 0);
-      const idle = _levStats.filter(s => s[1] > 0 && s[2] === 0);
-      logLine(`Lever: ${_levStats.length} boards read, ${tot} jobs listed, ${kw} matched keywords; ${idle.length} board${idle.length === 1 ? '' : 's'} had jobs but no keyword match${idle.length ? ' (' + idle.slice(0, 6).map(s => `${s[0]} ${s[1]}`).join(', ') + (idle.length > 6 ? '…' : '') + ')' : ''}`, 'filtered');
-    }
+          .map(j => {
+            const wt = (j.workplaceType || '').toLowerCase();
+            const catLoc = (j.categories?.location || '').trim();
+            // workplaceType is more reliable than categories.location for remote/onsite
+            const location = wt === 'remote' ? (catLoc && !/^remote/i.test(catLoc) ? `Remote – ${catLoc}` : 'Remote')
+              : wt === 'hybrid' ? (catLoc ? `Hybrid – ${catLoc}` : 'Hybrid')
+              : wt === 'onsite' ? (catLoc || 'On-site')
+              : catLoc;
+            // Requirements and pay often live in the extra "lists" sections, not the main description.
+            const lists = (Array.isArray(j.lists) ? j.lists : []).map(l => stripHtml(l.content || l.text || '')).join(' ');
+            const fullText = (stripHtml(j.description) + ' ' + lists).replace(/\s+/g, ' ').trim();
+            const sal = parseSalaryFromText(fullText);
+            return _listing('Lever', name, {
+              title: j.text, location,
+              location_unverified: wt !== 'remote',
+              _atsLocation: wt === 'remote' ? undefined : catLoc || undefined,
+              url: j.hostedUrl || j.applyUrl || '', source: 'Lever Direct', type: 'Full-time',
+              description: fullText.slice(0, DESC_MAX),
+              salary_min: sal.salary_min || null, salary_max: sal.salary_max || null, salary_note: sal.salary_note || null,
+              posted_at: j.createdAt ? new Date(j.createdAt).toISOString() : null,
+              _slugIndustry: ind || null,
+            });
+          });
+      },
+    });
+    const rawLev = await _readLever(_levFetch);
+    _logRead('Lever', _levStats, _levFailed);
 
-    // _ashbyFailed mirrors _ghFailed/_levFailed — same reasoning: distinguish real fetch failures
-    // from a genuine zero-match result so a dead proxy doesn't masquerade as "no open roles."
-    const _ashbyFailed = [];
-    const _ashbyStats = []; // [board, jobsOnBoard, passedKeywordFilter]
-    const rawAshbyArr = await Promise.all(_ashbyFetch.map(async ([name, slug, _ind]) => {
-      try {
-        const r = await fetch(`${BACKEND}/proxy/ashby?slug=${encodeURIComponent(slug)}`, { signal });
-        if (!r.ok) { if (r.status === 404) _newDeadAshby.add(slug); else _ashbyFailed.push(`${name} (${r.status})`); return []; }
+    // Ashby
+    const _ashbyFailed = [], _ashbyStats = [];
+    const _readAshby = slugs => _readBoards(slugs, {
+      failed: _ashbyFailed,
+      request: ([, slug]) => fetch(_proxyUrl('ashby', slug), { signal }),
+      gone: (r, [, slug]) => r.status === 404 && !!_newDeadAshby.add(slug),
+      read: async (r, [name, , ind]) => {
         const d = await r.json();
-        const jobs = d.jobBoard?.jobs || d.jobs || [];
-        const nonUsRe = _buildLocRe();
-        const _ashbyKw = jobs.filter(j => kwRe.test(j.title) && !excludeRe.test(j.title));
-        _ashbyStats.push([name, jobs.length, _ashbyKw.length]);
-        return _ashbyKw
+        return _matching(_ashbyStats, name, d.jobBoard?.jobs || d.jobs || [], j => j.title)
           .filter(j => {
             const t = getEmpTypes();
             const et = (j.employmentType || '').toLowerCase();
-            if (et === 'parttime') return t.part;
-            if (et === 'contractor') return t.contract;
-            return t.full;
+            return et === 'parttime' ? t.part : et === 'contractor' ? t.contract : t.full;
           })
-          .filter(j => {
-            // Ashby's posting-api field is `location` (a plain city/HQ string) -- NOT
-            // `locationName`/`locationNames`, which don't exist in this API at all. That field-name
-            // mistake meant this filter always saw an empty string and let every non-US job through
-            // unfiltered. Also: Ashby's isRemote is true for BOTH Hybrid and fully-Remote
-            // workplaceType (confirmed against real data), so it can't be trusted alone to mean
-            // "no location constraint" -- a Hybrid role in a non-US city needs the same drop.
-            const loc = j.location || '';
-            return !nonUsRe.test(loc);
-          })
-          .filter(j => {
-            // Drop non-remote (and non-Boston-hybrid) jobs in non-Boston US cities
+          // Ashby's isRemote is true for Hybrid as well as Remote, so it can't be trusted alone.
+          .filter(j => !_buildLocRe().test(j.location || ''))
+          .filter(j => (j.isRemote && j.workplaceType !== 'Hybrid') || _reachable(j.location))
+          .map(j => {
             const loc = (j.location || '').trim();
             const isTrueRemote = j.isRemote && j.workplaceType !== 'Hybrid';
-            if (isTrueRemote) return true;
-            if (!loc || /remote|anywhere|worldwide/i.test(loc) || /^(united\s+states(\s+of\s+america)?|usa?|north\s+america)$/i.test(loc.trim())) return true;
-            return getHomeRe().test(loc);
-          })
-          .map(j => {
-            const ashTrimmed = (j.location || '').trim();
-            const isTrueRemote = j.isRemote && j.workplaceType !== 'Hybrid';
-            // isRemote + no real city = company self-reported as remote in ATS;
-            // description may say hybrid/onsite — flag for Haiku re-check
-            const ashLocIsGeneric = !ashTrimmed || /^(remote|anywhere|worldwide|united states( of america)?|usa?)$/i.test(ashTrimmed);
-            // workplaceType:"Hybrid" isn't reflected in the location string itself (it's just a
-            // plain city name like "New York") -- append it so the existing /hybrid/.test(loc)
-            // scoring branch in normalizeJobScore picks it up, same as it does for other sources.
-            const ashLocation = isTrueRemote
-              ? (ashLocIsGeneric ? 'Remote' : ashTrimmed)
-              : (ashTrimmed ? `${ashTrimmed}${j.workplaceType === 'Hybrid' ? ' (Hybrid)' : ''}` : 'Unknown');
-            return {
-            _raw: true, title: j.title, company: name,
-            location: ashLocation,
-            location_unverified: isTrueRemote && ashLocIsGeneric, // flag "Remote" self-reports for Haiku re-check
-            url: j.jobUrl || (j.applyUrl ? j.applyUrl.replace(/\/application$/, '') : ''), source: 'Ashby Direct', type: 'Full-time', posted_at: j.publishedAt || null,
-            ...(() => {
-              const ashFullText = j.descriptionPlain ? j.descriptionPlain.replace(/\s+/g, ' ').trim() : stripHtml(j.descriptionHtml);
-              const structMin = j.compensation?.min || j.compensation?.minValue || j.compensationBands?.[0]?.lower || null;
-              const structMax = j.compensation?.max || j.compensation?.maxValue || j.compensationBands?.[0]?.upper || null;
-              const ashSal = (!structMin) ? parseSalaryFromText(ashFullText) : {};
-              return {
-                description: ashFullText.slice(0, DESC_MAX),
-                salary_min: structMin || ashSal.salary_min || null,
-                salary_max: structMax || ashSal.salary_max || null,
-                salary_note: (structMin || ashSal.salary_min) ? 'listed in posting' : null,
-              };
-            })(),
-            status: 'open', status_detail: `Active on Ashby as of ${nowLabel}`,
-            url_verified: true, score: 0, _slugIndustry: _ind || null
-            };
+            // Remote with no real city is self-reported; the description may say otherwise, so flag it for re-checking.
+            const generic = !loc || /^(remote|anywhere|worldwide|united states( of america)?|usa?)$/i.test(loc);
+            const text = j.descriptionPlain ? j.descriptionPlain.replace(/\s+/g, ' ').trim() : stripHtml(j.descriptionHtml);
+            const structMin = j.compensation?.min || j.compensation?.minValue || j.compensationBands?.[0]?.lower || null;
+            const structMax = j.compensation?.max || j.compensation?.maxValue || j.compensationBands?.[0]?.upper || null;
+            const sal = structMin ? {} : parseSalaryFromText(text);
+            return _listing('Ashby', name, {
+              title: j.title,
+              // "Hybrid" isn't in Ashby's location string; add it so location scoring sees it.
+              location: isTrueRemote ? (generic ? 'Remote' : loc) : (loc ? `${loc}${j.workplaceType === 'Hybrid' ? ' (Hybrid)' : ''}` : 'Unknown'),
+              location_unverified: isTrueRemote && generic,
+              url: j.jobUrl || (j.applyUrl ? j.applyUrl.replace(/\/application$/, '') : ''), source: 'Ashby Direct', type: 'Full-time',
+              posted_at: j.publishedAt || null,
+              description: text.slice(0, DESC_MAX),
+              salary_min: structMin || sal.salary_min || null,
+              salary_max: structMax || sal.salary_max || null,
+              salary_note: (structMin || sal.salary_min) ? 'listed in posting' : null,
+              _slugIndustry: ind || null,
+            });
           });
-      } catch (e) { _ashbyFailed.push(`${name} (${e?.message || 'error'})`); return []; }
-    }));
-    if (_ashbyFailed.length) logLine(`Ashby: ${_ashbyFailed.length} board${_ashbyFailed.length > 1 ? 's' : ''} failed to fetch: ${_ashbyFailed.slice(0, 8).join(', ')}${_ashbyFailed.length > 8 ? '…' : ''}`, 'filtered');
-    {
-      const tot = _ashbyStats.reduce((a, s) => a + s[1], 0), kw = _ashbyStats.reduce((a, s) => a + s[2], 0);
-      const idle = _ashbyStats.filter(s => s[1] > 0 && s[2] === 0);
-      logLine(`Ashby: ${_ashbyStats.length} boards read, ${tot} jobs listed, ${kw} matched keywords; ${idle.length} board${idle.length === 1 ? '' : 's'} had jobs but no keyword match${idle.length ? ' (' + idle.slice(0, 6).map(s => `${s[0]} ${s[1]}`).join(', ') + (idle.length > 6 ? '…' : '') + ')' : ''}`, 'filtered');
-    }
-    const rawAshby = rawAshbyArr.flat();
+      },
+    });
+    const rawAshby = await _readAshby(_ashbyFetch);
+    _logRead('Ashby', _ashbyStats, _ashbyFailed);
 
-    // Workable — EU-native ATS, popular across UK and southern Europe.
-    // Routed through the local proxy — apply.workable.com blocks direct cross-origin browser
-    // fetches. Confirmed live (both client and server-side) that this is active Cloudflare
-    // bot-detection (`cf-mitigated: challenge` header), not a CORS/config issue we can fix —
-    // every request 429s regardless of origin. Retrying it every scan just burns 30+ guaranteed-
-    // fail requests for nothing, so it's time-gated: skip entirely unless it's been 30+ days since
-    // the last attempt, so it automatically resumes on its own if Cloudflare's block ever lifts,
-    // with no code change needed.
-    // Was 30 days while Workable's v3 endpoint was Cloudflare-blocked; the proxy now uses the widget API,
-    // which works, so Workable is scanned every time (0 = always due).
-    const _WORKABLE_RECHECK_MS = 0;
-    const _workableLastCheck = parseInt(localStorage.getItem('jf_workable_last_check') || '0');
-    const _workableDue = Date.now() - _workableLastCheck > _WORKABLE_RECHECK_MS;
+    // Workable — read through the local proxy (the browser is blocked from apply.workable.com), using Workable's
+    // widget API. Scanned every time.
     let _workableOk = 0;
     const _workableFailed = [];
     // Workable lets ~20 boards through per scan before it rate-limits the rest. Ask first for the boards it
     // answered longest ago, so the cut-off falls on different boards each scan instead of the same 34 every time.
     const _wkLast = LS.get('jf_wk_last') || {};
-    const _workableFetch = _workableDue ? filterSlugsByIndustry(workableSlugs).sort((a, b) => (_wkLast[a[1]] || 0) - (_wkLast[b[1]] || 0)) : [];
-    if (!_workableDue) {
-      const daysLeft = Math.ceil((_WORKABLE_RECHECK_MS - (Date.now() - _workableLastCheck)) / (24 * 60 * 60 * 1000));
-      logLine(`Workable: skipped (blocked by Cloudflare bot-detection, last confirmed ${new Date(_workableLastCheck).toLocaleDateString()} — rechecking in ${daysLeft}d)`, 'filtered');
-    }
-    const rawWorkable = (_workableFetch.length === 0) ? [] : (await Promise.allSettled(_workableFetch.map(async ([name, slug, _ind]) => {
-      try {
-        const locRe = _buildLocRe();
-        const r = await fetch(`${BACKEND}/proxy/workable?slug=${encodeURIComponent(slug)}`, {
-          method: 'GET', signal, headers: { 'Accept': 'application/json' }
-        });
-        if (!r.ok) { _workableFailed.push(`${name} (${r.status})`); return []; }
+    const _workableFetch = filterSlugsByIndustry(workableSlugs).sort((a, b) => (_wkLast[a[1]] || 0) - (_wkLast[b[1]] || 0));
+    const rawWorkable = await _readBoards(_workableFetch, {
+      failed: _workableFailed,
+      request: ([, slug]) => fetch(_proxyUrl('workable', slug), { method: 'GET', signal, headers: { 'Accept': 'application/json' } }),
+      read: async (r, [name, slug, ind]) => {
         _workableOk++;
         if (r.headers.get('X-Cache') !== 'STALE-LASTGOOD') { _wkLast[slug] = Date.now(); LS.set('jf_wk_last', _wkLast); }
-        const d = await r.json();
-        const jobs = d.results || [];
-        return jobs
-          .filter(j => kwRe.test(j.title) && !excludeRe.test(j.title))
+        return ((await r.json()).results || [])
+          .filter(j => _wanted(j.title))
           .filter(j => empTypeAllowsJob({ type: (j.employment_type || '').replace(/_/g, ' ') }))
-          .filter(j => {
-            const loc = (j.location?.location || j.location?.city || '').toLowerCase();
-            return !locRe.test(loc);
-          })
-          .filter(j => {
-            const lt = j.location?.location_type || '';
-            if (/telecommut|remote|anywhere/i.test(lt)) return true;
-            const city = (j.location?.location || j.location?.city || '').trim();
-            if (!city || /remote|anywhere|worldwide/i.test(city) || /^(united\s+states(\s+of\s+america)?|usa?|north\s+america)$/i.test(city.trim())) return true;
-            return getHomeRe().test(city);
-          })
-          .map(j => ({
-            _raw: true, title: j.title, company: name,
-            location: (() => {
-              const lt = j.location?.location_type || '';
-              const loc = (j.location?.location || '').trim();
-              if (/telecommut|remote|anywhere/i.test(lt)) return loc || 'Remote';
-              return loc || 'Unknown';
-            })(),
-            url: `https://apply.workable.com/${slug}/j/${j.shortcode}/`,
-            source: 'Workable Direct', type: (() => {
-              const et = (j.employment_type || '').toLowerCase();
-              if (et.includes('part')) return 'Part-time';
-              if (et.includes('contract') || et.includes('freelanc') || et.includes('temp')) return 'Contract';
-              return 'Full-time';
-            })(),
-            _wkSlug: slug, _shortcode: j.shortcode, posted_at: j.published_on || j.created_at || null,
-            description: stripHtml(j.description || '').replace(/\s+/g, ' ').trim().slice(0, DESC_MAX), salary_min: null, salary_max: null, salary_note: null,
-            status: 'open', status_detail: `Active on Workable as of ${nowLabel}`,
-            url_verified: true, score: 0, _slugIndustry: _ind || null
-          }));
-      } catch (e) { _workableFailed.push(`${name} (${e?.message || 'error'})`); return []; }
-    }))).map(r => r.status === 'fulfilled' ? r.value : []).flat();
-    if (_workableFetch.length) {
-      logLine(`Workable: ${_workableOk}/${_workableFetch.length} boards responded · ${rawWorkable.length} keyword matches${_workableFailed.length ? ` · ${_workableFailed.length} failed: ${_workableFailed.slice(0, 5).join(', ')}${_workableFailed.length > 5 ? '…' : ''}` : ''}`, _workableOk === 0 ? 'warn' : 'done');
-      // Stamp the check regardless of outcome — if it's still blocked this just resets the 30-day
-      // wait; if it started working again, _workableOk > 0 is visible right here in the log.
-      localStorage.setItem('jf_workable_last_check', String(Date.now()));
-    }
+          .filter(j => !_buildLocRe().test((j.location?.location || j.location?.city || '').toLowerCase()))
+          .filter(j => /telecommut|remote|anywhere/i.test(j.location?.location_type || '') || _reachable(j.location?.location || j.location?.city))
+          .map(j => {
+            const remote = /telecommut|remote|anywhere/i.test(j.location?.location_type || '');
+            const et = (j.employment_type || '').toLowerCase();
+            return _listing('Workable', name, {
+              title: j.title,
+              location: (j.location?.location || '').trim() || (remote ? 'Remote' : 'Unknown'),
+              url: `https://apply.workable.com/${slug}/j/${j.shortcode}/`,
+              source: 'Workable Direct',
+              type: et.includes('part') ? 'Part-time' : /contract|freelanc|temp/.test(et) ? 'Contract' : 'Full-time',
+              _wkSlug: slug, _shortcode: j.shortcode, posted_at: j.published_on || j.created_at || null,
+              description: stripHtml(j.description || '').replace(/\s+/g, ' ').trim().slice(0, DESC_MAX),
+              salary_min: null, salary_max: null, salary_note: null,
+              _slugIndustry: ind || null,
+            });
+          });
+      },
+    });
+    if (_workableFetch.length) _logResponded('Workable', _workableOk, _workableFetch.length, rawWorkable.length, _workableFailed);
 
     // Fetch Workable job descriptions in parallel (list API omits body — detail endpoint required)
     if (rawWorkable.length) {
@@ -6040,228 +5962,139 @@ async function runSearch(dryRun = false, atsOnly = false) {
     let _teamtailorOk = 0;
     const _teamtailorFailed = [];
     const _teamtailorFetch = filterSlugsByIndustry(teamtailorSlugs);
-    const rawTeamtailor = (_teamtailorFetch.length === 0) ? [] : (await Promise.allSettled(_teamtailorFetch.map(async ([name, slug, _ind]) => {
-      try {
-        const locRe = _buildLocRe();
-        // jobs.rss, not jobs.json: jobs.json is a JSON Feed ({items:[…]}, not the {jobs:[…]} this
-        // parser expected) AND sends no CORS header, so it could never have worked from the
-        // browser — the Teamtailor list was empty so nobody noticed. The RSS feed is CORS-open.
-        const r = await fetch(`https://${encodeURIComponent(slug)}.teamtailor.com/jobs.rss`, { signal });
-        if (!r.ok) { _teamtailorFailed.push(`${name} (${r.status})`); return []; }
+    const rawTeamtailor = await _readBoards(_teamtailorFetch, {
+      failed: _teamtailorFailed,
+      // jobs.rss, not jobs.json: the JSON feed sends no CORS header, so the browser can't read it.
+      request: ([, slug]) => fetch(`https://${encodeURIComponent(slug)}.teamtailor.com/jobs.rss`, { signal }),
+      read: async (r, [name, slug, ind]) => {
         _teamtailorOk++;
         const xml = new DOMParser().parseFromString(await r.text(), 'text/xml');
-        const jobs = [...xml.getElementsByTagName('item')].map(it => {
+        return [...xml.getElementsByTagName('item')].map(it => {
           const g = tag => it.getElementsByTagName(tag)[0]?.textContent?.trim() || '';
-          const city = g('tt:city'), country = g('tt:country');
           const isRemote = /remote|fully/i.test(g('remoteStatus'));
           return {
-            title: g('title'), body: g('description'), id: g('guid'),
+            title: g('title'), body: g('description'), id: g('guid'), link: g('link'),
             posted_at: g('pubDate') ? new Date(g('pubDate')).toJSON() : null,
-            links: { careersite_job_url: g('link') },
-            location: isRemote ? 'Remote' : [city, country].filter(Boolean).join(', '),
+            location: (isRemote ? 'Remote' : [g('tt:city'), g('tt:country')].filter(Boolean).join(', ')).trim(),
           };
-        });
-        return jobs
-          .filter(j => {
-            const title = j.title || j.attributes?.title || '';
-            return kwRe.test(title) && !excludeRe.test(title);
-          })
-          .filter(j => {
-            const loc = (j.location || j.city || j.attributes?.location || '').toLowerCase();
-            return !locRe.test(loc);
-          })
-          .filter(j => {
-            const loc = (j.location || j.city || j.attributes?.location || '').trim();
-            if (!loc || /remote|anywhere|worldwide/i.test(loc) || /^(united\s+states(\s+of\s+america)?|usa?|north\s+america)$/i.test(loc.trim())) return true;
-            return getHomeRe().test(loc);
-          })
-          .map(j => {
-            const title = j.title || j.attributes?.title || '';
-            const loc = (j.location || j.city || j.attributes?.location || '').trim() || 'Unknown';
-            const jid = j.id || j.slug || '';
-            return {
-              _raw: true, title, company: name, location: loc,
-              url: j.links?.careersite_job_url || `https://${slug}.teamtailor.com/jobs/${jid}`,
-              source: 'Teamtailor Direct', type: 'Full-time', posted_at: j.posted_at || null,
-              description: (() => { const raw = j.attributes?.body || j.body || j.description || ''; return raw ? stripHtml(raw).replace(/\s+/g, ' ').trim().slice(0, DESC_MAX) : ''; })(),
-              salary_min: null, salary_max: null, salary_note: null,
-              status: 'open', status_detail: `Active on Teamtailor as of ${nowLabel}`,
-              url_verified: true, score: 0, _slugIndustry: _ind || null
-            };
-          });
-      } catch (e) { _teamtailorFailed.push(`${name} (${e?.message || 'error'})`); return []; }
-    }))).map(r => r.status === 'fulfilled' ? r.value : []).flat();
-    if (_teamtailorFetch.length) logLine(`Teamtailor: ${_teamtailorOk}/${_teamtailorFetch.length} boards responded · ${rawTeamtailor.length} keyword matches${_teamtailorFailed.length ? ` · ${_teamtailorFailed.length} failed: ${_teamtailorFailed.slice(0, 5).join(', ')}${_teamtailorFailed.length > 5 ? '…' : ''}` : ''}`, _teamtailorOk === 0 ? 'warn' : 'done');
+        })
+          .filter(j => _wanted(j.title))
+          .filter(j => !_buildLocRe().test(j.location.toLowerCase()))
+          .filter(j => _reachable(j.location))
+          .map(j => _listing('Teamtailor', name, {
+            title: j.title, location: j.location || 'Unknown',
+            url: j.link || `https://${slug}.teamtailor.com/jobs/${j.id}`,
+            source: 'Teamtailor Direct', type: 'Full-time', posted_at: j.posted_at,
+            description: j.body ? stripHtml(j.body).replace(/\s+/g, ' ').trim().slice(0, DESC_MAX) : '',
+            salary_min: null, salary_max: null, salary_note: null,
+            _slugIndustry: ind || null,
+          }));
+      },
+    });
+    if (_teamtailorFetch.length) _logResponded('Teamtailor', _teamtailorOk, _teamtailorFetch.length, rawTeamtailor.length, _teamtailorFailed);
 
-    // Recruitee — EU-native ATS, popular in Netherlands, Germany, broader EU
+    // Recruitee — EU-native ATS, popular in the Netherlands, Germany and broader EU
     let _recruiteeOk = 0;
     const _recruiteeFailed = [];
     const _recruiteeFetch = filterSlugsByIndustry(recruiteeSlugs);
-    const rawRecruitee = (_recruiteeFetch.length === 0) ? [] : (await Promise.allSettled(_recruiteeFetch.map(async ([name, slug, _ind]) => {
-      try {
-        const locRe = _buildLocRe();
-        const r = await fetch(`https://${encodeURIComponent(slug)}.recruitee.com/api/v2/vacancies`, { signal });
-        if (!r.ok) { _recruiteeFailed.push(`${name} (${r.status})`); return []; }
+    const rawRecruitee = await _readBoards(_recruiteeFetch, {
+      failed: _recruiteeFailed,
+      request: ([, slug]) => fetch(`https://${encodeURIComponent(slug)}.recruitee.com/api/v2/vacancies`, { signal }),
+      read: async (r, [name, slug, ind]) => {
         _recruiteeOk++;
-        const d = await r.json();
-        const jobs = d.vacancies || [];
-        return jobs
-          .filter(j => kwRe.test(j.title) && !excludeRe.test(j.title))
+        return ((await r.json()).vacancies || [])
+          .filter(j => _wanted(j.title))
           .filter(j => empTypeAllowsJob({ type: j.kind || '' }))
-          .filter(j => {
-            const loc = ((j.city || '') + ' ' + (j.country || '')).toLowerCase();
-            return !locRe.test(loc);
-          })
-          .filter(j => {
-            if (j.remote) return true;
-            const city = (j.city || '').trim();
-            if (!city || /remote|anywhere|worldwide/i.test(city) || /^(united\s+states(\s+of\s+america)?|usa?|north\s+america)$/i.test(city.trim())) return true;
-            return getHomeRe().test(city);
-          })
-          .map(j => ({
-            _raw: true, title: j.title, company: name,
-            location: (() => {
-              if (j.remote) return 'Remote';
-              const parts = [j.city, j.country].filter(Boolean);
-              return parts.join(', ') || 'Unknown';
-            })(),
-            url: j.careers_url || `https://${slug}.recruitee.com/o/${j.slug || j.id}`,
-            source: 'Recruitee Direct', type: (() => {
-              const k = (j.kind || '').toLowerCase();
-              if (k.includes('part')) return 'Part-time';
-              if (k.includes('contract') || k.includes('freelanc') || k.includes('temp')) return 'Contract';
-              return 'Full-time';
-            })(),
-            description: stripHtml(j.description).slice(0, DESC_MAX),
-            salary_min: null, salary_max: null, salary_note: null,
-            status: 'open', status_detail: `Active on Recruitee as of ${nowLabel}`,
-            url_verified: true, score: 0, _slugIndustry: _ind || null
-          }));
-      } catch (e) { _recruiteeFailed.push(`${name} (${e?.message || 'error'})`); return []; }
-    }))).map(r => r.status === 'fulfilled' ? r.value : []).flat();
-    if (_recruiteeFetch.length) logLine(`Recruitee: ${_recruiteeOk}/${_recruiteeFetch.length} boards responded · ${rawRecruitee.length} keyword matches${_recruiteeFailed.length ? ` · ${_recruiteeFailed.length} failed: ${_recruiteeFailed.slice(0, 5).join(', ')}${_recruiteeFailed.length > 5 ? '…' : ''}` : ''}`, _recruiteeOk === 0 ? 'warn' : 'done');
+          .filter(j => !_buildLocRe().test(((j.city || '') + ' ' + (j.country || '')).toLowerCase()))
+          .filter(j => j.remote || _reachable(j.city))
+          .map(j => {
+            const k = (j.kind || '').toLowerCase();
+            return _listing('Recruitee', name, {
+              title: j.title,
+              location: j.remote ? 'Remote' : [j.city, j.country].filter(Boolean).join(', ') || 'Unknown',
+              url: j.careers_url || `https://${slug}.recruitee.com/o/${j.slug || j.id}`,
+              source: 'Recruitee Direct',
+              type: k.includes('part') ? 'Part-time' : /contract|freelanc|temp/.test(k) ? 'Contract' : 'Full-time',
+              description: stripHtml(j.description).slice(0, DESC_MAX),
+              salary_min: null, salary_max: null, salary_note: null,
+              _slugIndustry: ind || null,
+            });
+          });
+      },
+    });
+    if (_recruiteeFetch.length) _logResponded('Recruitee', _recruiteeOk, _recruiteeFetch.length, rawRecruitee.length, _recruiteeFailed);
 
-    // SmartRecruiters — popular enterprise ATS (Klarna, DAZN, Mural, etc.)
-    // Company ID found in jobs.smartrecruiters.com/{companyId}/...
+    // SmartRecruiters — company ID as found in jobs.smartrecruiters.com/{companyId}/...
     let _srOk = 0;
     const _srFailed = [];
     const _srFetch = filterSlugsByIndustry(srSlugs);
-    const rawSR = (_srFetch.length === 0) ? [] : (await Promise.allSettled(_srFetch.map(async ([name, companyId]) => {
-      try {
-        const locRe = _buildLocRe();
-        const page = offset => fetch(`https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(companyId)}/postings?limit=100&offset=${offset}`, { signal });
-        const r = await page(0);
-        if (!r.ok) { _srFailed.push(`${name} (${r.status})`); return []; }
+    const _srPage = (companyId, offset) => fetch(`https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(companyId)}/postings?limit=100&offset=${offset}`, { signal });
+    const rawSR = await _readBoards(_srFetch, {
+      failed: _srFailed,
+      request: ([, companyId]) => _srPage(companyId, 0),
+      read: async (r, [name, companyId]) => {
         _srOk++;
         const d = await r.json();
         const jobs = d.content || [];
         // 100 per page; big boards (NielsenIQ lists 400+) were cut off at the first one.
         for (let offset = 100; offset < Math.min(d.totalFound || 0, 1000); offset += 100) {
-          const next = await page(offset);
+          const next = await _srPage(companyId, offset);
           if (!next.ok) break;
           jobs.push(...((await next.json()).content || []));
         }
+        const empType = j => (j.typeOfEmployment?.id || '').toLowerCase();
+        const isRemote = j => j.location?.remote === true || /remote/i.test(j.location?.city || '') || /remote/i.test(j.location?.address || '');
+        const kind = j => /^part-?time$/.test(empType(j)) ? 'part' : /contract|freelanc|temp/.test(empType(j)) ? 'contract' : 'full';
         return jobs
-          .filter(j => kwRe.test(j.name) && !excludeRe.test(j.name))
-          .filter(j => {
-            const et = (j.typeOfEmployment?.id || '').toLowerCase();
-            if (et === 'parttime' || et === 'part-time') return getEmpTypes().part;
-            if (/contract|freelanc|temp/.test(et)) return getEmpTypes().contract;
-            return getEmpTypes().full;
-          })
-          .filter(j => {
-            const city = (j.location?.city || '').toLowerCase();
-            const region = (j.location?.region || '').toLowerCase();
-            const country = (j.location?.country || '').toLowerCase();
-            return !locRe.test(`${city} ${region} ${country}`);
-          })
-          .filter(j => {
-            const isRemoteSR = j.location?.remote === true || /remote/i.test(j.location?.city || '') || /remote/i.test(j.location?.address || '');
-            if (isRemoteSR) return true;
-            const city = (j.location?.city || '').trim();
-            if (!city || /remote|anywhere|worldwide/i.test(city) || /^(united\s+states(\s+of\s+america)?|usa?|north\s+america)$/i.test(city.trim())) return true;
-            return getHomeRe().test(city);
-          })
-          .map(j => {
-            const city = (j.location?.city || '').trim();
-            const region = (j.location?.region || '').trim();
-            const isRemoteSR = j.location?.remote === true || /remote/i.test(city) || /remote/i.test(j.location?.address || '');
-            const locStr = isRemoteSR ? 'Remote' : [city, region].filter(Boolean).join(', ') || 'Unknown';
-            return {
-              _raw: true, title: j.name, company: name,
-              location: locStr,
-              url: `https://jobs.smartrecruiters.com/${encodeURIComponent(companyId)}/${j.id}`,
-              source: 'SmartRecruiters Direct', type: (() => {
-                const et = (j.typeOfEmployment?.id || '').toLowerCase();
-                if (et === 'parttime' || et === 'part-time') return 'Part-time';
-                if (/contract|freelanc|temp/.test(et)) return 'Contract';
-                return 'Full-time';
-              })(),
-              _srCompanyId: companyId, _srPostingId: j.id,
-              description: '', salary_min: null, salary_max: null, salary_note: null,
-              posted_at: j.releasedDate || null,
-              status: 'open', status_detail: `Active on SmartRecruiters as of ${nowLabel}`,
-              url_verified: true, score: 0
-            };
-          });
-      } catch (e) { _srFailed.push(`${name} (${e?.message || 'error'})`); return []; }
-    }))).map(r => r.status === 'fulfilled' ? r.value : []).flat();
-    if (_srFetch.length) logLine(`SmartRecruiters: ${_srOk}/${_srFetch.length} boards responded · ${rawSR.length} keyword matches${_srFailed.length ? ` · ${_srFailed.length} failed: ${_srFailed.slice(0, 5).join(', ')}${_srFailed.length > 5 ? '…' : ''}` : ''}`, _srOk === 0 ? 'warn' : 'done');
+          .filter(j => _wanted(j.name))
+          .filter(j => getEmpTypes()[kind(j)])
+          .filter(j => !_buildLocRe().test(`${j.location?.city || ''} ${j.location?.region || ''} ${j.location?.country || ''}`.toLowerCase()))
+          .filter(j => isRemote(j) || _reachable(j.location?.city))
+          .map(j => _listing('SmartRecruiters', name, {
+            title: j.name,
+            location: isRemote(j) ? 'Remote' : [(j.location?.city || '').trim(), (j.location?.region || '').trim()].filter(Boolean).join(', ') || 'Unknown',
+            url: `https://jobs.smartrecruiters.com/${encodeURIComponent(companyId)}/${j.id}`,
+            source: 'SmartRecruiters Direct', type: { part: 'Part-time', contract: 'Contract', full: 'Full-time' }[kind(j)],
+            _srCompanyId: companyId, _srPostingId: j.id,
+            description: '', salary_min: null, salary_max: null, salary_note: null,
+            posted_at: j.releasedDate || null,
+          }));
+      },
+    });
+    if (_srFetch.length) _logResponded('SmartRecruiters', _srOk, _srFetch.length, rawSR.length, _srFailed);
 
-    // Personio — European ATS with public XML feeds. 3rd slug element = TLD ('com' or default 'de')
-    // redirect:'manual' + dead-slug caching added after a real, recurring example: welevel,
-    // Freaks 4U Gaming, and Pixelogic Media all showed up as "Failed to fetch" on every single
-    // scan. Traced it with a direct curl — all three now 307-redirect to https://personio.com
-    // (Personio's own marketing homepage), meaning their boards were deprovisioned; Personio
-    // returns a redirect instead of a clean 404 for a dead tenant. A normal fetch() follows that
-    // redirect automatically, lands on a different origin with no CORS header for us, and throws
-    // an opaque "Failed to fetch" before we ever see a status — indistinguishable from a real
-    // transient failure, and retried from scratch on every scan forever. redirect:'manual' stops
-    // fetch from following it, returning an inspectable opaqueredirect response instead, so this
-    // can finally be treated like any other confirmed-dead slug (cached, skipped, not re-reported
-    // as a "failure" every time).
+    // Personio — European ATS with public XML feeds. 3rd slug element = TLD ('com', otherwise 'de').
+    // A deprovisioned board redirects to Personio's marketing site instead of returning 404; redirect:'manual'
+    // makes that visible so it can be remembered as gone rather than failing on every scan.
     let _personioOk = 0;
     const _personioFailed = [];
     const _personiFetch = filterSlugsByIndustry(personiSlugs).filter(([, s]) => !_deadPersonio.has(s));
-    const rawPersonio = (_personiFetch.length === 0) ? [] : (await Promise.allSettled(
-      _personiFetch.map(async ([name, slug, tld]) => {
-        const domain = tld === 'com' ? 'com' : 'de';
-        try {
-          const r = await fetch(`https://${slug}.jobs.personio.${domain}/xml`, { signal, redirect: 'manual' });
-          // Browsers conceal a manual-mode redirect as type:'opaqueredirect' (status 0); some
-          // non-browser fetch implementations expose the raw 3xx directly instead — check both
-          // so this doesn't silently stop working depending on runtime redirect-handling quirks.
-          if (r.type === 'opaqueredirect' || (r.status >= 300 && r.status < 400)) { _newDeadPersonio.add(slug); return []; }
-          if (!r.ok) { _personioFailed.push(`${name} (${r.status})`); return []; }
-          _personioOk++;
-          const text = await r.text();
-          const xml = new DOMParser().parseFromString(text, 'text/xml');
-          return [...xml.querySelectorAll('position')].flatMap(pos => {
-            const title = pos.querySelector('name')?.textContent?.trim() || '';
-            if (!title || !kwRe.test(title) || excludeRe.test(title)) return [];
-            // Personio's feed puts the id in an <id> child element, not an attribute — the attribute read always
-            // came back empty, so every Personio link ended in "/job/" and 404'd.
-            const jobId = pos.querySelector('id')?.textContent?.trim() || pos.getAttribute('id') || '';
-            const dept = pos.querySelector('department')?.textContent?.trim() || '';
-            const loc = pos.querySelector('office')?.textContent?.trim() || 'Europe';
-            const url = `https://${slug}.jobs.personio.${domain}/job/${jobId}`;
-            // Each <jobDescription> section is { name, value } — join them all (the old selector read a nonexistent <description>)
-            const descHtml = [...pos.querySelectorAll('jobDescriptions > jobDescription')].map(d => (d.querySelector('name')?.textContent?.trim() || '') + ' ' + (d.querySelector('value')?.textContent?.trim() || '')).join(' ').trim();
-            const description = stripHtml(descHtml).replace(/\s+/g, ' ').trim().slice(0, DESC_MAX);
-            return [{
-              _raw: true, title, company: name, location: loc || 'Europe',
-              department: dept, url, source: 'Personio', type: 'Full-time',
-              description,
-              ...(() => { const s = parseSalaryFromText(description); return s.salary_min ? s : {}; })(),
-              posted_at: pos.querySelector('createdAt')?.textContent?.trim() || null, status: 'open',
-              status_detail: `Active on Personio as of ${nowLabel}`,
-              url_verified: true, score: 0
-            }];
-          });
-        } catch (e) { _personioFailed.push(`${name} (${e?.message || 'error'})`); return []; }
-      })
-    )).map(r => r.status === 'fulfilled' ? r.value : []).flat();
-    if (_personiFetch.length) logLine(`Personio: ${_personioOk}/${_personiFetch.length} boards responded · ${rawPersonio.length} keyword matches${_personioFailed.length ? ` · ${_personioFailed.length} failed: ${_personioFailed.slice(0, 5).join(', ')}${_personioFailed.length > 5 ? '…' : ''}` : ''}`, _personioOk === 0 ? 'warn' : 'done');
+    const _personioHost = (slug, tld) => `https://${slug}.jobs.personio.${tld === 'com' ? 'com' : 'de'}`;
+    const rawPersonio = await _readBoards(_personiFetch, {
+      failed: _personioFailed,
+      request: ([, slug, tld]) => fetch(`${_personioHost(slug, tld)}/xml`, { signal, redirect: 'manual' }),
+      // Browsers hide a manual redirect as type 'opaqueredirect'; other fetch implementations show the 3xx.
+      gone: (r, [, slug]) => (r.type === 'opaqueredirect' || (r.status >= 300 && r.status < 400)) && !!_newDeadPersonio.add(slug),
+      read: async (r, [name, slug, tld]) => {
+        _personioOk++;
+        const xml = new DOMParser().parseFromString(await r.text(), 'text/xml');
+        return [...xml.querySelectorAll('position')].flatMap(pos => {
+          const field = tag => pos.querySelector(tag)?.textContent?.trim() || '';
+          const title = field('name');
+          if (!title || !_wanted(title)) return [];
+          // The id is a child element, not an attribute.
+          const jobId = field('id') || pos.getAttribute('id') || '';
+          const descHtml = [...pos.querySelectorAll('jobDescriptions > jobDescription')].map(d => (d.querySelector('name')?.textContent?.trim() || '') + ' ' + (d.querySelector('value')?.textContent?.trim() || '')).join(' ').trim();
+          const description = stripHtml(descHtml).replace(/\s+/g, ' ').trim().slice(0, DESC_MAX);
+          return [_listing('Personio', name, {
+            title, location: field('office') || 'Europe', department: field('department'),
+            url: `${_personioHost(slug, tld)}/job/${jobId}`, source: 'Personio', type: 'Full-time',
+            description, ..._payIn(description), posted_at: field('createdAt') || null,
+          })];
+        });
+      },
+    });
+    if (_personiFetch.length) _logResponded('Personio', _personioOk, _personiFetch.length, rawPersonio.length, _personioFailed);
 
     // Workday — enterprise ATS used by major media/entertainment/publishing companies.
     // Slug format: [name, tenant, board, wdNum=5]
@@ -6383,47 +6216,31 @@ async function runSearch(dryRun = false, atsOnly = false) {
     }
     logLine(`Workday: ${_wdOk}/${_wdFetch.length} boards responded · ${_wdRaw} raw jobs · ${rawWorkday.length} keyword matches${_wdErr ? ` · error: ${_wdErr}` : ''}`, _wdOk === 0 ? 'warn' : 'done');
 
-    // BambooHR — mid-size companies; server proxy parses public embed HTML
-    // Generic ATS fetch loop — driven by GENERIC_ATS registry; adding a new platform only requires a registry entry
+    // Systems the server parses into one shape ({ jobs: [...] }), driven by the GENERIC_ATS registry.
     const _rawGeneric = {};
     const _gFailed = Object.fromEntries(GENERIC_ATS.map(a => [a.key, []]));
+    const _readGeneric = (ats, slugs) => _readBoards(slugs, {
+      failed: _gFailed[ats.key],
+      request: ([, slug]) => _fetchRetry(_proxyUrl(ats.proxy, slug), { signal }),
+      gone: (r, [, slug]) => (r.status === 404 || r.status === 403) && !!_gNewDead[ats.key].add(slug),
+      read: async (r, [name]) => {
+        const jobs = (await r.json()).jobs || [];
+        if (jobs.length > 0) _gOk[ats.key]++;
+        return jobs
+          .filter(j => _wanted(j.title))
+          .filter(j => _openPlace(j.location) || (!_buildLocRe().test(j.location.trim().toLowerCase()) && getHomeRe().test(j.location.trim())))
+          .map(j => _listing(ats.label, name, {
+            title: j.title, location: j.location || 'Unknown',
+            url: j.url, source: `${ats.label} Direct`, type: j.type || 'Full-time',
+            description: (j.description || '').slice(0, DESC_MAX), salary_min: null, salary_max: null, salary_note: null,
+            posted_at: j.posted_at || null,
+          }));
+      },
+    });
     for (const ats of GENERIC_ATS) {
       const fetches = _gFetch[ats.key];
-      _rawGeneric[ats.key] = fetches.length === 0 ? [] : (await Promise.allSettled(
-        fetches.map(async ([name, slug]) => {
-          try {
-            const locRe = _buildLocRe();
-            const r = await _fetchRetry(`${BACKEND}/proxy/${ats.proxy}?slug=${encodeURIComponent(slug)}`, { signal });
-            if (!r.ok) {
-              if (r.status === 404 || r.status === 403) _gNewDead[ats.key].add(slug);
-              else _gFailed[ats.key].push(`${name} (${r.status})`);
-              return [];
-            }
-            const d = await r.json();
-            const jobs = d.jobs || [];
-            if (jobs.length > 0) _gOk[ats.key]++;
-            return jobs
-              .filter(j => kwRe.test(j.title) && !excludeRe.test(j.title))
-              .filter(j => {
-                const loc = (j.location || '').trim();
-                if (!loc || /remote|anywhere|worldwide/i.test(loc) || /^(united\s+states(\s+of\s+america)?|usa?|north\s+america)$/i.test(loc)) return true;
-                if (locRe.test(loc.toLowerCase())) return false;
-                return getHomeRe().test(loc);
-              })
-              .map(j => ({
-                _raw: true, title: j.title, company: name,
-                location: j.location || 'Unknown',
-                url: j.url, source: `${ats.label} Direct`, type: j.type || 'Full-time',
-                description: (j.description || '').slice(0, DESC_MAX), salary_min: null, salary_max: null, salary_note: null,
-                posted_at: j.posted_at || null, status: 'open',
-                status_detail: `Active on ${ats.label} as of ${nowLabel}`,
-                url_verified: true, score: 0,
-              }));
-          } catch (e) { _gFailed[ats.key].push(`${name} (${e?.message || 'error'})`); return []; }
-        })
-      )).map(r => r.status === 'fulfilled' ? r.value : []).flat();
-      const _gFailedList = _gFailed[ats.key];
-      logLine(`${ats.label}: ${_gOk[ats.key]}/${fetches.length} boards responded · ${_rawGeneric[ats.key].length} keyword matches${_gFailedList.length ? ` · ${_gFailedList.length} failed: ${_gFailedList.slice(0, 5).join(', ')}${_gFailedList.length > 5 ? '…' : ''}` : ''}`, _gOk[ats.key] === 0 ? 'warn' : 'done');
+      _rawGeneric[ats.key] = await _readGeneric(ats, fetches);
+      _logResponded(ats.label, _gOk[ats.key], fetches.length, _rawGeneric[ats.key].length, _gFailed[ats.key]);
     }
 
     // SuccessFactors and iCIMS list pages carry no description text. Read each matching job's own page
@@ -6760,7 +6577,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
       }
     } catch(e) { console.warn('HN fetch failed:', e?.message); }
 
-    const rawGHf = rawGH.flat(), rawLevf = rawLev.flat();
+    const rawGHf = rawGH, rawLevf = rawLev;
     // Dead-slug skip summary — the per-source "N/M boards responded · X failed" lines above
     // (GH/Lever/Ashby/Workable/etc.) already cover live-fetch health with real failure detail, so
     // this used to be a redundant "Slug health: ... active" recap that conflated real failures
@@ -6789,9 +6606,8 @@ async function runSearch(dryRun = false, atsOnly = false) {
     }
 
     // Fetch Greenhouse job descriptions in parallel
-    const ghToFetch = rawGHf.filter(j => j._ghSlug && j._ghId);
-    if (ghToFetch.length) {
-      await Promise.allSettled(ghToFetch.map(async j => {
+    const _fillGreenhouse = async jobs => {
+      await Promise.allSettled(jobs.filter(j => j._ghSlug && j._ghId).map(async j => {
         try {
           const r = await fetch(`https://boards-api.greenhouse.io/v1/boards/${j._ghSlug}/jobs/${j._ghId}`, { signal });
           if (!r.ok) return;
@@ -6808,7 +6624,8 @@ async function runSearch(dryRun = false, atsOnly = false) {
           }
         } catch {}
       }));
-    }
+    };
+    await _fillGreenhouse(rawGHf);
 
     // SmartRecruiters — fetch job descriptions in parallel (detail endpoint required; list API omits body)
     const srToFetch = rawSR.filter(j => j._srCompanyId && j._srPostingId);
@@ -6899,102 +6716,22 @@ async function runSearch(dryRun = false, atsOnly = false) {
         localStorage.setItem('jf_custom_slugs', JSON.stringify(_custom));
         const _parts = [_newDiscovered.gh.length && `${_newDiscovered.gh.length} Greenhouse`, _newDiscovered.lever.length && `${_newDiscovered.lever.length} Lever`, _newDiscovered.ashby.length && `${_newDiscovered.ashby.length} Ashby`, _newDiscovered.bamboohr.length && `${_newDiscovered.bamboohr.length} BambooHR`, _newDiscovered.breezyhr.length && `${_newDiscovered.breezyhr.length} Breezy HR`].filter(Boolean).join(' + ');
         logLine(`Auto-discovered ${_parts} slug${_totalNew > 1 ? 's' : ''} — tracking permanently and fetching now`, 'filtered');
-        // GH/Lever/Ashby don't share the GENERIC_ATS registry's uniform {jobs:[...]} response
-        // shape (that shape is a server-side normalization specific to the bamboohr/breezy proxy
-        // routes), so each gets its own small fetch+parse here rather than forcing a shared loop.
+        // Read with the same readers as tracked boards, so they are filtered and described the same way.
+        const _addFound = (into, found, label) => {
+          into.push(...found);
+          if (found.length) logLine(`  → ${found.length} match${found.length > 1 ? 'es' : ''} from newly discovered ${label} boards`, 'done');
+        };
         if (_newDiscovered.gh.length) {
-          const _locRe = _buildLocRe();
-          const _res = (await Promise.allSettled(_newDiscovered.gh.map(async ([name, slug]) => {
-            try {
-              const r = await fetch(`${BACKEND}/proxy/gh?slug=${encodeURIComponent(slug)}`, { signal });
-              if (!r.ok) { if (r.status === 404) _newDeadGh.add(slug); return []; }
-              const d = await r.json();
-              return (d.jobs || [])
-                .filter(j => kwRe.test(j.title) && !excludeRe.test(j.title))
-                .filter(j => !_locRe.test((j.location?.name || '').toLowerCase()))
-                .map(j => ({ _raw: true, title: j.title, company: name, location: j.location?.name || 'Unknown',
-                  url: j.absolute_url || '', source: 'Greenhouse Direct', type: 'Full-time',
-                  posted_at: j.first_published || j.created_at || null, status: 'open',
-                  status_detail: `Active on Greenhouse as of ${nowLabel}`, url_verified: true, score: 0 }));
-            } catch { return []; }
-          }))).map(r => r.status === 'fulfilled' ? r.value : []).flat();
-          rawGHf.push(..._res);
-          if (_res.length) logLine(`  → ${_res.length} match${_res.length > 1 ? 'es' : ''} from newly discovered Greenhouse boards`, 'done');
+          const found = await _readGreenhouse(_newDiscovered.gh);
+          await _fillGreenhouse(found);
+          _addFound(rawGHf, found, 'Greenhouse');
         }
-        if (_newDiscovered.lever.length) {
-          const _locRe = _buildLocRe();
-          const _res = (await Promise.allSettled(_newDiscovered.lever.map(async ([name, slug]) => {
-            try {
-              const r = await fetch(`${BACKEND}/proxy/lever?slug=${encodeURIComponent(slug)}`, { signal });
-              if (!r.ok) { if (r.status === 404) _newDeadLev.add(slug); return []; }
-              const d = await r.json();
-              return (Array.isArray(d) ? d : [])
-                .filter(j => kwRe.test(j.text) && !excludeRe.test(j.text))
-                .filter(j => !j.country || /^(us|usa)$/i.test(j.country))
-                .filter(j => !_locRe.test((j.categories?.location || '').toLowerCase()))
-                .map(j => ({ _raw: true, title: j.text, company: name, location: j.categories?.location || 'Remote',
-                  url: j.hostedUrl || j.applyUrl || '', source: 'Lever Direct', type: 'Full-time',
-                  posted_at: j.createdAt ? new Date(j.createdAt).toISOString() : null, status: 'open',
-                  status_detail: `Active on Lever as of ${nowLabel}`, url_verified: true, score: 0 }));
-            } catch { return []; }
-          }))).map(r => r.status === 'fulfilled' ? r.value : []).flat();
-          rawLevf.push(..._res);
-          if (_res.length) logLine(`  → ${_res.length} match${_res.length > 1 ? 'es' : ''} from newly discovered Lever boards`, 'done');
-        }
-        if (_newDiscovered.ashby.length) {
-          const _locRe = _buildLocRe();
-          const _res = (await Promise.allSettled(_newDiscovered.ashby.map(async ([name, slug]) => {
-            try {
-              const r = await fetch(`${BACKEND}/proxy/ashby?slug=${encodeURIComponent(slug)}`, { signal });
-              if (!r.ok) { if (r.status === 404) _newDeadAshby.add(slug); return []; }
-              const d = await r.json();
-              const jobs = d.jobBoard?.jobs || d.jobs || [];
-              return jobs
-                .filter(j => kwRe.test(j.title) && !excludeRe.test(j.title))
-                .filter(j => !_locRe.test(j.location || ''))
-                .map(j => ({ _raw: true, title: j.title, company: name, location: j.location || 'Remote',
-                  url: j.jobUrl || j.applyUrl || '', source: 'Ashby Direct', type: 'Full-time', posted_at: j.publishedAt || null,
-                  status: 'open', status_detail: `Active on Ashby as of ${nowLabel}`, url_verified: true, score: 0 }));
-            } catch { return []; }
-          }))).map(r => r.status === 'fulfilled' ? r.value : []).flat();
-          rawAshby.push(..._res);
-          if (_res.length) logLine(`  → ${_res.length} match${_res.length > 1 ? 'es' : ''} from newly discovered Ashby boards`, 'done');
-        }
+        if (_newDiscovered.lever.length) _addFound(rawLevf, await _readLever(_newDiscovered.lever), 'Lever');
+        if (_newDiscovered.ashby.length) _addFound(rawAshby, await _readAshby(_newDiscovered.ashby), 'Ashby');
         for (const ats of GENERIC_ATS) {
-          // _newDiscovered only has keys for systems whose URLs we mine from search results (BambooHR/Breezy);
-          // newer GENERIC_ATS entries (Eightfold, iCIMS, Jibe, SuccessFactors, Oracle) have none — an undefined list
-          // here crashed the WHOLE scan with "Cannot read properties of undefined (reading 'length')".
-          const newEntries = _newDiscovered[ats.key];
-          if (!newEntries || !newEntries.length) continue;
-          const _discResults = (await Promise.allSettled(newEntries.map(async ([name, slug]) => {
-            try {
-              const locRe = _buildLocRe();
-              const r = await fetch(`${BACKEND}/proxy/${ats.proxy}?slug=${encodeURIComponent(slug)}`, { signal });
-              if (!r.ok) { if (r.status === 404 || r.status === 403) _gNewDead[ats.key].add(slug); return []; }
-              const d = await r.json();
-              const jobs = d.jobs || [];
-              if (jobs.length > 0) _gOk[ats.key]++;
-              return jobs
-                .filter(j => kwRe.test(j.title) && !excludeRe.test(j.title))
-                .filter(j => {
-                  const loc = (j.location || '').trim();
-                  if (!loc || /remote|anywhere|worldwide/i.test(loc) || /^(united\s+states(\s+of\s+america)?|usa?|north\s+america)$/i.test(loc)) return true;
-                  if (locRe.test(loc.toLowerCase())) return false;
-                  return getHomeRe().test(loc);
-                })
-                .map(j => ({
-                  _raw: true, title: j.title, company: name,
-                  location: j.location || 'Unknown',
-                  url: j.url, source: `${ats.label} Direct`, type: j.type || 'Full-time',
-                  description: (j.description || '').slice(0, DESC_MAX), salary_min: null, salary_max: null, salary_note: null,
-                  posted_at: j.posted_at || null, status: 'open',
-                  status_detail: `Active on ${ats.label} as of ${nowLabel}`,
-                  url_verified: true, score: 0,
-                }));
-            } catch { return []; }
-          }))).map(r => r.status === 'fulfilled' ? r.value : []).flat();
-          _rawGeneric[ats.key].push(..._discResults);
-          if (_discResults.length) logLine(`  → ${_discResults.length} match${_discResults.length > 1 ? 'es' : ''} from newly discovered ${ats.label} boards`, 'done');
+          // Only the systems whose links are mined from search results have an entry here.
+          const entries = _newDiscovered[ats.key];
+          if (entries?.length) _addFound(_rawGeneric[ats.key], await _readGeneric(ats, entries), ats.label);
         }
       }
     }
