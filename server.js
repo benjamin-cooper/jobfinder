@@ -414,6 +414,7 @@ async function handle(req, res) {
           department: j.department ? [j.department] : [],
           location: { location: [j.city, j.state, j.country].filter(Boolean).join(', '), city: j.city || '', region: j.state || '', country: j.country || '', location_type: j.telecommuting ? 'remote' : 'on_site' },
           description: j.description || '',
+          published_on: j.published_on || j.created_at || null,
         }));
         const wtext = JSON.stringify({ results, total: results.length, via: 'widget' });
         proxyCache.set(cacheKey, { data: wtext, ts: Date.now() }); saveProxyCache();
