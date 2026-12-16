@@ -4316,11 +4316,18 @@ let _scoringModelInUse = SCORING_MODEL;
 const _samplingFor = model => /^claude-haiku-5/.test(model || '') ? {} : { temperature: 0.2 };
 const AI_CEILING_BUFFER = 8; // points a job's score may exceed the AI scorer's own holistic score
 const _EXCERPT_FLAG_RE = /no (?:detailed )?(?:job )?description|description (?:is|was) (?:missing|not provided|truncated)|(?:posting|description) is truncated|truncated (?:posting|description)/i; // verdicts that blamed our own excerpt; re-read once
-// A web-search find is only shown if the app could check it: the link is a posting on a company's own
-// hosted job board (Greenhouse, Lever, Ashby and similar), or it came with a real description. Anything
-// else (Indeed, showbizjobs, a copied listing) was scored from a title alone, and its pay, place and
-// open/closed status can't be trusted.
-const _isUnconfirmedWebFind = j => !_isDirectJob(j) && !KNOWN_ATS_RE.test(j.url || '') && (j.description || '').length < 200;
+// Web-search finds copied onto a third-party listing site (Indeed, showbizjobs, a job-board clone) are hidden
+// unless they came with a real description: their pay, place and open/closed status can't be trusted, and
+// the app can't read those pages. A find on the company's own site or hosted job board stays, because its
+// link is the employer's own. "Own site" = the address contains a word from the company's name
+// (jobs.netflix.com, paramountcareers.com), which holds for any company without a list of sites.
+const _onCompanySite = j => {
+  let host = '';
+  try { host = new URL(j.url).hostname.toLowerCase().replace(/[^a-z0-9.]/g, ''); } catch { return false; }
+  const words = String(j.company || '').toLowerCase().replace(/\([^)]*\)/g, ' ').split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !/^(inc|llc|ltd|corp|group|company|the|and|labs|studios?|media|games?|digital)$/.test(w));
+  return words.some(w => host.includes(w));
+};
+const _isUnconfirmedWebFind = j => !_isDirectJob(j) && !KNOWN_ATS_RE.test(j.url || '') && !_onCompanySite(j) && (j.description || '').length < 200;
 const _SAYS_EXPIRED_RE = /(?:appears?|listing|posting|position|job)(?: (?:is|was|has been|to be))? (?:expired|closed|filled)|no longer (?:accepting|available|open)|posted (?:roughly |about |over )?(?:[3-9]\d\d|\d{4,}) days/i;
 const NO_LIST_DESC_RE = /Workday|Personio|SuccessFactors|Eightfold|iCIMS/; // sources whose job list has no description text
 // What the AI scorer reads per job: the opening, then the part of the posting that starts at the
@@ -7175,7 +7182,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
       seenKeys.add(key);
       return true;
     });
-    if (_unconfirmedWeb) logLine(`Hid ${_unconfirmedWeb} web find${_unconfirmedWeb === 1 ? '' : 's'} that couldn't be checked: not on a company job board, and no job description to read`, 'filtered');
+    if (_unconfirmedWeb) logLine(`Hid ${_unconfirmedWeb} web find${_unconfirmedWeb === 1 ? '' : 's'} that copied onto listing sites like Indeed, with no job description to read`, 'filtered');
 
     // Second-pass cross-source dedup: catches the same job reported twice by DIFFERENT sources —
     // e.g. the ATS board says "Content Quality Analyst, Music" and AI web search says "Content
