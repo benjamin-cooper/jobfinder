@@ -284,6 +284,7 @@ export let levSlugs = [
   ];
 
 export let ashbySlugs = [
+  ['tonies GmbH','tonies'],  // moved off Personio, identity-checked 2026-12-16
   // Added 2026-12-10: moved off Greenhouse/Lever to Ashby (dead-board audit), identity-checked
   ['Apollo.io','apollo','B2B Data & Identity'],['Cribl','cribl'],['Playlist (ClassPass, Mindbody)','classpass','Health & Wellness Tech'],['GetYourGuide','getyourguide'],['Secureframe','secureframe'],
   // Added 2026-11-19 (coverage sweep: AI eval/data, analytics tools, market research, sports tech) - identity-verified from job titles
@@ -536,7 +537,7 @@ export let jibeSlugs = [
 export let successfactorsSlugs = [
   ['Lionsgate','jobs.lionsgate.com','Film & TV'],['Paramount','careers.paramount.com','Film & TV'],  // Added 2026-10-11 (found via Chrome look at career pages)
   // Added 2026-10: discovered by probing career-site hosts for this session's company lists (identity-checked)
-  ['Aflac','careers.aflac.com'],['Lincoln Financial','jobs.lincolnfinancial.com'],['Erie Insurance','jobs.erieinsurance.com'],['Optimizely','careers.optimizely.com'],['Miniclip','careers.miniclip.com','Gaming'],['Asmodee','careers.asmodee.com','Gaming'],['City Football Group','careers.cityfootballgroup.com','Sports'],['Ferrari','jobs.ferrari.com'],['Irdeto','careers.irdeto.com'],['Sportfive','jobs.sportfive.com','Sports'],
+  ['Aflac','careers.aflac.com'],['Lincoln Financial','jobs.lincolnfinancial.com'],['Erie Insurance','jobs.erieinsurance.com'],['Optimizely','careers.optimizely.com'],['Miniclip','careers.miniclip.com','Gaming'],['Asmodee','careers.asmodee.com','Gaming'],['City Football Group','careers.cityfootballgroup.com','Sports'],['Ferrari','jobs.ferrari.com'],['Irdeto','careers.irdeto.com'],
   ['Dolby','careers.dolby.com','Music'],
   ['Under Armour','careers.underarmour.com','Sports'],
 ];
@@ -592,7 +593,6 @@ export let personiSlugs = [
   ['Ableton AG','abletonag'],
   ['iMusician Digital','imusician-digital'],
   ['iGroove AG','igroove','com'],
-  ['tonies GmbH','tonies'],
   // Gaming & esports
   ['Bigpoint GmbH','bigpoint'],
   ['Altagram GmbH','altagramgroup'],
