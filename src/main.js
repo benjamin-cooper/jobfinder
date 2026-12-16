@@ -2020,7 +2020,6 @@ function _wizToast(text) {
 }
 
 // Kept for older buttons that still call it
-function saveProfileAndClose() { wizSaveProfile(); }
 
 function initKeyField() {
   const saved = localStorage.getItem('jf_key');
@@ -2041,7 +2040,6 @@ function initKeyField() {
 }
 
 // ── State ──────────────────────────────────────────────────────────────────
-let autoTimer = null;
 let countdownTimer = null;
 let countdownTotal = 0;
 let countdownLeft = 0;
@@ -4579,10 +4577,6 @@ function normalizeJobScore(j, minSal) {
   }
   const loc = _expandLocCountryCode((j.location || '').toLowerCase());
   const isUKEU = new RegExp(_LOC_UKEU, 'i').test(loc);
-  // Also scan full stored description — some ATS jobs list location as "Remote" but
-  // the description reveals the actual country (e.g. "remote in Colombia", "based in India").
-  // j.description is capped at 3000 chars so scanning the whole thing is fine.
-  const _descFull = (j.description || '').toLowerCase();
   // A location field that plainly says "Remote, US" is authoritative: a foreign office or city named somewhere in the company blurb
   // (Vanta "Tel Aviv", etc.) must not zero it. Bare "Remote" still gets the description scan ("remote in Colombia").
   const isNonUS = _nonUsRe.test(loc) || (!_isCleanRemoteUS(j.location, true) && descSaysNonUS(j.description));
@@ -4823,23 +4817,6 @@ function normalizeJobScore(j, minSal) {
   // location is the heaviest weight but a 0 still left these ranking 69-75 (Nike on-site Oregon,
   // Reddit, Live Nation), above remote roles the candidate can actually take. Keep below "strong match".
   if (sLoc === 0) normalized = Math.min(normalized, 55);
-  // The AI scorer's concern note used to be display-only, so jobs it flagged as mismatched (e.g. "may
-  // require hands-on engineering", "HR role", "different domain") still ranked at the top. Deduct for it:
-  // -5 for any concern, -10 when it names a concrete mismatch. Location warnings are scored separately
-  // above, and our own Python/R flag is excluded. Senior PM/TPM roles with a concern also can't hold a
-  // strong-match score (the candidate has no PM experience).
-  const _concernText = (j._haikuScored && j.score_flag && j.score_flag !== 'null')
-    ? String(j.score_flag).replace('Requires strong Python/R coding (per posting)', '') : '';
-  const _isLocOnly = /^\s*(requires|on-?site|relocat|pacific|mountain|central|pst|cst|latam|apac|non-us)/i.test(_concernText) && !/ also: /i.test(_concernText);
-  // Only when the AI score hasn't already priced the concern in: Haiku 5.5 writes a note on every job and scores harshly, so
-  // also deducting 5-10 points from a job it already rated under 50 double-counted the same objection.
-  if (_concernText.trim().length > 12 && !_isLocOnly && !(typeof j._aiScore === 'number' && j._aiScore < 50)) {
-    const _hard = /hands-on|engineer|\bcode\b|coding|statistic|\bml\b|machine learning|modeling|\bhr\b|talent|people operations|pivot|different|differs|broader|stretch|adjacent|not (a )?(natural|direct)|mismatch|management|manager responsibilit/i.test(_concernText);
-    // No extra deduction: the AI's own score (the ceiling above) already reflects its concern, and Haiku 5.5 writes a note on nearly
-    // every job, so a flat 5-10 point penalty only compressed everything (Fetch 86 -> 66 on this alone). The note is still shown.
-    void _hard;
-    if (isPmOrTpmTitle && /\b(senior|sr)\b/.test(t)) normalized = Math.min(normalized, 58); // was 68 — kept Senior PM roles above the candidate's own analyst/evaluation roles
-  }
   // Coding-requirement ceiling (see codingRequirement). 'strong' = posting requires Python/R
   // fluency: cap well below the "good match" tier. 'some' = mentioned as a skill: small penalty.
   // Principal/Staff/Group/Director-level PM or TPM roles: the candidate has no product-management
@@ -6407,7 +6384,6 @@ async function runSearch(dryRun = false, atsOnly = false) {
     logLine(`Workday: ${_wdOk}/${_wdFetch.length} boards responded · ${_wdRaw} raw jobs · ${rawWorkday.length} keyword matches${_wdErr ? ` · error: ${_wdErr}` : ''}`, _wdOk === 0 ? 'warn' : 'done');
 
     // BambooHR — mid-size companies; server proxy parses public embed HTML
-    let _bhrOk = 0;
     // Generic ATS fetch loop — driven by GENERIC_ATS registry; adding a new platform only requires a registry entry
     const _rawGeneric = {};
     const _gFailed = Object.fromEntries(GENERIC_ATS.map(a => [a.key, []]));
@@ -7372,7 +7348,6 @@ async function runSearch(dryRun = false, atsOnly = false) {
 
     // Drop gambling/betting/casino companies
     const gamblingPattern = /(draftkings|fanduel|betmgm|caesars|penn interactive|rush street|pointsbet|hard rock bet|betrivers|barstool sportsbook|fanatics betting|espnbet|bet365|bovada|mgm resorts|wynn interactive|golden nugget|churchill downs|scientific games|everi|igt|lottery\.com|sportsbetting|sportsbook|online casino|igaming|i-gaming)/i;
-    const gambBefore = allJobs.length;
     allJobs = allJobs.filter(j => {
       if (excl('gambling') && (gamblingPattern.test(j.company || '') || gamblingPattern.test(j.industry || ''))) {
         logLine('Dropped: "' + j.title + '" @ ' + j.company + ' (gambling/betting industry)', 'filtered');
@@ -7997,7 +7972,6 @@ window.toggleTheme           = toggleTheme;
 window.toggleCfg             = toggleCfg;
 window.showSetupWizard       = showSetupWizard;
 window.closeSetupWizard      = closeSetupWizard;
-window.saveProfileAndClose   = saveProfileAndClose;
 window.wizardStep            = wizardStep;
 window.generateProfileSummary = generateProfileSummary;
 Object.assign(window, { openSettings, closeSettings });

@@ -17,14 +17,6 @@ export const _inOfficeRe = /\bin[- ]?office\b|\bon[- ]?site\b|in person\b|office
 export const _nonUsRe = /belgrade|\bserbia\b|\barmenia\b|yerevan|india(?!na)|noida|bangalore|bengaluru|hyderabad|mumbai|delhi|pune|chennai|kolkata|singapore|\bphilippines\b|manila|\bpakistan\b|\bchina\b|beijing|shanghai|\bjapan\b|tokyo|south.?korea|seoul|\bisrael\b|tel.?aviv|\bturkey\b|istanbul|\bsouth africa\b|johannesburg|toronto|vancouver|montreal|ottawa|calgary|edmonton|winnipeg|halifax|\bontario\b|\bquebec\b|\balberta\b|\bmanitoba\b|\bsaskatchewan\b|nova scotia|new brunswick|british columbia|\bcanada\b|\bmexico\b|brazil|s[aã]o.paulo|\bargentina\b|sydney|melbourne|brisbane|\baustralia\b|\bnew zealand\b|auckland|wellington|colombia|bogot[aá]|\bperu\b|\bchile\b|santiago|\becuador\b|\bvenezuela\b|caracas|\bcosta rica\b|\bpanama\b|\bguatemala\b|\bbolivia\b|\buruguay\b|\bparaguay\b|\bjamaica\b|\btrinidad\b|\bbarbados\b|\blatam\b|latin america|south america|bahrain|manama|\buae\b|dubai|abu dhabi|saudi arabia|riyadh|jeddah|\bqatar\b|doha|kuwait|jordan|amman|lebanon|beirut|\begypt\b|cairo|morocco|casablanca|\boman\b|muscat|\biraq\b|baghdad|nigeria|lagos|kenya|nairobi|ghana|accra|\bvietnam\b|ho chi minh|hanoi|\bthailand\b|bangkok|malaysia|kuala lumpur|indonesia|jakarta|\brussia\b|moscow|ukraine|kyiv|\bpakistan\b|emea|middle east/i;
 
 /**
- * Non-US terms for loadCache's per-description scan.
- * Slightly narrower than _nonUsRe — uses \b word boundaries on ambiguous terms
- * to avoid false positives in body text. Used to zero remote verdicts when the
- * description itself mentions a non-US country.
- */
-export const _cacheNonUsRe = /\bcolombia\b|\bperu\b|\bchile\b|\becuador\b|\bvenezuela\b|\bcosta rica\b|\bpanama\b|\bguatemala\b|\bbolivia\b|\buruguay\b|\bparaguay\b|\bjamaica\b|\btrinidad\b|\bbarbados\b|\blatam\b|latin america|south america|\bindia\b|\bsingapore\b|\bphilippines\b|\bpakistan\b|bahrain|manama|\buae\b|dubai|abu dhabi|saudi arabia|riyadh|jeddah|\bqatar\b|doha|kuwait|\bjordan\b|amman|lebanon|beirut|\begypt\b|cairo|morocco|casablanca|\boman\b|muscat|\biraq\b|baghdad|nigeria|lagos|kenya|nairobi|ghana|accra|\bvietnam\b|\bthailand\b|malaysia|indonesia|\brussia\b|ukraine|emea|middle east|\bnew zealand\b|\bcanada\b|toronto|vancouver|montreal|ottawa|calgary|edmonton|winnipeg|halifax|\bontario\b|\bquebec\b|\balberta\b|\bmanitoba\b|\bsaskatchewan\b|nova scotia|new brunswick|british columbia/i;
-
-/**
  * Non-US location string for building the ATS-fetch filter regex via `_buildLocRe()`.
  * Covers: APAC, Americas, MENA, EMEA, Oceania.
  * Used both with and without UK/EU (which `_buildLocRe` adds based on getRegion().ukeu).

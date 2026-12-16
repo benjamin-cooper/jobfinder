@@ -49,17 +49,17 @@
      rather than scattering micro-animations across every panel. */
   @media (prefers-reduced-motion: no-preference) {
     @keyframes heroReveal { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-    .header .eyebrow, .header h1, .header-sub, .auto-panel {
+    .header .eyebrow, .header h1, .header-sub {
       animation: heroReveal 0.65s cubic-bezier(.16,1,.3,1) both;
     }
     .header .eyebrow { animation-delay: 0.02s; }
     .header h1       { animation-delay: 0.09s; }
     .header-sub      { animation-delay: 0.18s; }
-    .auto-panel       { animation-delay: 0.26s; }
+
   }
 
   /* Auto-refresh */
-  .auto-panel { background: var(--surface); border: 1px solid var(--border2); border-radius: 10px; padding: 1rem 1.25rem; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 260px; align-self: flex-start; }
+
   .auto-label { font-family: 'Source Sans 3', sans-serif; font-size: 10px; color: var(--sub);  letter-spacing: 0.1em; flex-shrink: 0; }
   .toggle-switch { position: relative; width: 36px; height: 20px; flex-shrink: 0; }
   .toggle-switch input { opacity: 0; width: 0; height: 0; }
@@ -69,8 +69,7 @@
   input:checked + .slider::before { transform: translateX(16px); background: var(--accent2); }
   .auto-interval { background: var(--surface2); border: 1px solid var(--border2); border-radius: 6px; color: var(--text); font-family: 'Source Sans 3', sans-serif; font-size: 11px; padding: 4px 8px; outline: none; cursor: pointer; }
   .auto-interval:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .auto-status { font-family: 'Source Sans 3', sans-serif; font-size: 11px; color: var(--sub); margin-left: auto; }
-  .auto-status span { color: var(--accent2); }
+
   .countdown-bar { width: 100%; height: 2px; background: var(--surface2); border-radius: 2px; margin-top: 8px; overflow: hidden; display: none; }
   .countdown-fill { height: 100%; background: var(--accent2); border-radius: 2px; transition: width 1s linear; }
 
@@ -127,16 +126,11 @@
   .fc-green { background: rgba(52,211,153,0.1); color: var(--accent2); border-color: rgba(52,211,153,0.3); }
 
   /* Search bar */
-  .search-bar { display: flex; gap: 10px; margin-bottom: 0.75rem; }
-  .btn-go { flex: 1; background: linear-gradient(150deg, var(--accent) 0%, var(--accent2) 100%); color: var(--accent-ink); border: none; border-radius: 10px; font-family: 'Source Sans 3', sans-serif; font-size: 15px; font-weight: 600; padding: 14px 24px; cursor: pointer; letter-spacing: 0.01em; box-shadow: 0 2px 18px rgba(62,201,232,0.22); transition: box-shadow 0.2s, background 0.15s, transform 0.1s; }
-  .btn-go:hover { filter: brightness(1.08); box-shadow: 0 4px 28px rgba(62,201,232,0.38); }
-  .btn-go:active { transform: scale(0.98); box-shadow: 0 2px 10px rgba(62,201,232,0.2); }
-  .btn-go:disabled { opacity: 0.35; cursor: not-allowed; transform: none; box-shadow: none; }
+
   .btn-stop { background: transparent; color: var(--danger); border: 1px solid rgba(248,113,113,0.4); border-radius: 8px; font-family: 'Source Sans 3', sans-serif; font-size: 12px; padding: 12px 18px; cursor: pointer; transition: background 0.15s; display: none; flex-shrink: 0; }
   .btn-stop:hover { background: rgba(248,113,113,0.1); }
   .btn-test { background: transparent; color: var(--sub); border: 1px solid var(--border2); border-radius: 8px; font-family: 'Source Sans 3', sans-serif; font-size: 12px; padding: 12px 14px; cursor: pointer; transition: all 0.15s; flex-shrink: 0; }
   .btn-test:hover { color: var(--text); background: var(--surface2); }
-  .cost-note { font-family: 'Source Sans 3', sans-serif; font-size: 10px; color: var(--muted); margin-bottom: 0; }
 
   /* Progress */
   #progress-wrap { margin-bottom: 1.5rem; }
@@ -190,7 +184,7 @@
   .clear-btn { font-family: 'Source Sans 3', sans-serif; font-size: 10px; color: var(--sub); background: none; border: none; cursor: pointer; padding: 0; }
   .clear-btn:hover { color: var(--danger); }
   .new-badge { font-family: 'Source Sans 3', sans-serif; font-size: 9px; background: rgba(52,211,153,0.15); color: var(--accent2); border: 1px solid rgba(52,211,153,0.3); padding: 1px 6px; border-radius: 10px; margin-left: 6px; white-space: nowrap; }
-  .stale-badge { font-family: 'Source Sans 3', sans-serif; font-size: 9px; background: rgba(248,113,113,0.1); color: var(--danger); border: 1px solid rgba(248,113,113,0.3); padding: 1px 6px; border-radius: 10px; margin-left: 6px; white-space: nowrap; cursor: help; }
+
   .dead-badge { font-family: 'Source Sans 3', sans-serif; font-size: 9px; padding: 1px 6px; border-radius: 10px; margin-left: 6px; white-space: nowrap; cursor: help; font-weight: 600; background: rgba(248,113,113,0.18); color: var(--danger); border: 1px solid rgba(248,113,113,0.4); }
   /* Blocked (403 / couldn't verify) — neutral/unknown, not a confirmed problem */
   .badge-blocked { background: var(--surface3); color: var(--muted); border: 1px solid var(--border2); }
@@ -201,47 +195,23 @@
   .status-select { font-size: 11px; padding: 4px 10px; outline: none; appearance: none; -webkit-appearance: none; }
   .status-select:hover { color: var(--text); background: var(--surface2); }
   .status-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .status-select.status-applied { color: var(--info); border-color: rgba(129,140,248,0.35); background: rgba(129,140,248,0.08); }
-  .status-select.status-phone_screen { color: #b3b8fb; border-color: rgba(179,184,251,0.35); background: rgba(179,184,251,0.06); }
-  .status-select.status-interview { color: #b8a0d4; border-color: rgba(184,160,212,0.4); background: rgba(184,160,212,0.08); }
-  .status-select.status-final_round { color: var(--accent); border-color: rgba(62,201,232,0.4); background: var(--tag-bg); }
-  .status-select.status-offer { color: var(--accent2); border-color: rgba(52,211,153,0.45); background: rgba(52,211,153,0.1); }
-  .status-select.status-rejected { color: var(--muted); border-color: rgba(138,134,126,0.3); }
-  .status-select.status-no_response { color: var(--muted); border-color: rgba(138,134,126,0.3); }
 
   /* Score — signature element: a lit VU-ladder standing in for the plain number+bar. Reaching
      the red segments (a "hot signal"/clipping warning in audio mixing) is reframed here as the
      best possible outcome: your strongest matches. Kept to this one spot — the sub-dimension
      bars below stay plain thin bars rather than turning every metric into its own meter. */
-  .score-wrap { display: flex; align-items: flex-start; gap: 16px; margin: 12px 0 6px; }
-  .vu { display: flex; flex-direction: column; align-items: center; gap: 6px; flex-shrink: 0; width: 50px; }
-  .vu-ladder { display: flex; flex-direction: column-reverse; gap: 3px; }
-  .vu-seg { width: 36px; height: 6px; border-radius: 1px; background: var(--surface3); }
-  .vu-seg.lit-green { background: var(--accent2); }
-  .vu-seg.lit-amber { background: var(--warn); }
-  .vu-seg.lit-red { background: var(--danger); }
-  .vu-num { font-family: 'Source Sans 3', sans-serif; font-size: 18px; font-weight: 600; color: var(--text); margin-top: 2px; }
+
   .score-reason { font-family: 'Source Sans 3', sans-serif; font-size: 11px; color: var(--sub); background: var(--surface2); border-radius: 6px; padding: 6px 11px; margin: 4px 0 10px; line-height: 1.6; }
-  .score-right { flex: 1; padding-top: 2px; }
-  .score-dims { display: flex; gap: 16px; flex-wrap: wrap; }
-  .score-dim { display: flex; flex-direction: column; gap: 3px; }
-  .dim-label { font-family: 'Source Sans 3', sans-serif; font-size: 9px; color: var(--sub);  letter-spacing: 0.08em; }
-  .dim-bar-track { width: 52px; height: 3px; background: var(--surface3); border-radius: 2px; overflow: hidden; }
-  .dim-bar-fill { height: 100%; border-radius: 2px; background: var(--muted); transition: width 0.5s ease 0.1s; }
-  .dim-val { font-family: 'Source Sans 3', sans-serif; font-size: 9px; color: var(--sub); }
-  .dim-high .dim-bar-fill { background: var(--accent2); }
-  .dim-mid  .dim-bar-fill { background: var(--accent); }
 
   /* Job card */
   .job { background: var(--surface); border: 1px solid var(--border2); border-radius: 14px; padding: 1.75rem 2rem; margin-bottom: 1.25rem; transition: border-color 0.2s, box-shadow 0.2s; }
   .job:hover { border-color: rgba(var(--overlay-rgb),0.18); box-shadow: 0 4px 24px rgba(0,0,0,0.25); }
   .job.is-favorited { border-color: rgba(62,201,232,0.45); }
   .job.is-applied { border-color: rgba(129,140,248,0.4); }
-  .job-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 4px; }
-  .job-main { flex: 1; min-width: 0; }
+
   .job-title { font-size: 20px; font-weight: 500; line-height: 1.3; color: var(--text); overflow-wrap: break-word; word-break: break-word; }
   .job-co { font-size: 15px; color: var(--sub); margin-top: 5px; }
-  .job-badges { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex-shrink: 0; max-width: 55%; }
+
   .badge { font-family: 'Source Sans 3', sans-serif; font-size: 11px; padding: 4px 11px; border-radius: 20px; white-space: nowrap; }
   .bh { background: rgba(52,211,153,0.15); color: #6ee7b7; border: 1px solid rgba(52,211,153,0.3); }
   .bm { background: rgba(62,201,232,0.13); color: var(--accent); border: 1px solid rgba(62,201,232,0.3); }
@@ -251,9 +221,9 @@
   .srecent { background: rgba(129,140,248,0.1); color: var(--info); border: 1px solid rgba(129,140,248,0.25); }
   .sold { background: rgba(var(--overlay-rgb),0.04); color: var(--muted); border: 1px solid var(--border); }
   .sdot2 { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
-  .sal-row { display: flex; align-items: baseline; gap: 8px; margin: 12px 0 0; flex-wrap: wrap; }
+
   .sal { font-family: 'Source Sans 3', sans-serif; font-size: 16px; font-weight: 500; color: var(--text); }
-  .sal-src { font-size: 13px; color: var(--sub); }
+
   .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
   .tag { font-size: 13px; background: var(--tag-bg); color: var(--tag-text); padding: 4px 12px; border-radius: 20px; }
   .why { font-size: 15px; color: var(--sub); line-height: 1.8; margin-bottom: 16px; }
@@ -263,8 +233,7 @@
   .dismiss-reasons-label { font-family: 'Source Sans 3', sans-serif; font-size: 11px; color: var(--muted); margin-right: 2px; }
   .act-btn { font-size: 12px; padding: 5px 14px; white-space: nowrap; }
   .act-btn:hover { color: var(--text); background: var(--surface2); }
-  .act-btn.act-fav { color: var(--accent); border-color: rgba(62,201,232,0.4); background: var(--tag-bg); }
-  .act-btn.act-dismiss { color: var(--danger); border-color: rgba(248,113,113,0.35); }
+
   .kw-hl-strong { background: rgba(62,201,232,0.22); color: var(--accent); border-radius: 2px; padding: 0 2px; }
   .kw-hl-good   { background: rgba(52,211,153,0.15); color: var(--accent2); border-radius: 2px; padding: 0 2px; }
   .job-desc-expanded { font-size: 12px; color: var(--sub); line-height: 1.7; background: var(--surface2); border-radius: 6px; padding: 10px 14px; margin: 6px 0 8px; white-space: pre-wrap; word-break: break-word; }
@@ -322,7 +291,6 @@
   .empty-s { font-size: 13px; color: var(--muted); line-height: 1.7; max-width: 320px; margin: 0 auto; }
   .footnote { font-size: 13px; color: var(--sub); margin-top: 2rem; line-height: 1.6; }
 
-
   /* Resume mode toggle */
   .resume-toggle { display: flex; gap: 4px; margin-bottom: 1rem; }
   .resume-tab { font-size: 10px; padding: 4px 14px; }
@@ -332,8 +300,7 @@
   .role-preset-chip.active { background: var(--info); color: var(--accent-ink); border-color: var(--info); font-weight: 600; }
   @media(max-width:600px) {
     .row2 { grid-template-columns: 1fr; }
-    .job-badges { flex-direction: row; align-items: center; }
-    .job-top { flex-direction: column; }
+
     .header { flex-direction: column; }
   }
 
@@ -464,12 +431,11 @@
   .config-subsection-note { font-family: 'Source Sans 3', sans-serif; font-size: 10px; color: var(--muted); margin-top: 6px; }
 
   /* ── Search options panel ────────────────────────────────────────────────── */
-  .search-opts { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 0.7rem 1rem; margin-bottom: 1.25rem; display: flex; flex-direction: column; gap: 0.55rem; }
+
   .opt-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .opt-label { font-family: 'Source Sans 3', sans-serif; font-size: 10px; color: var(--sub); white-space: nowrap; }
   .opt-muted { font-family: 'Source Sans 3', sans-serif; font-size: 9px; color: var(--muted); }
-  .opt-divider { width: 1px; height: 14px; background: var(--border2); flex-shrink: 0; margin: 0 4px; }
-  .opt-sep { flex: 1; min-width: 4px; }
+
   .inline-toggle { display: flex; align-items: center; gap: 7px; cursor: pointer; user-select: none; }
 
   /* ── Utility buttons ─────────────────────────────────────────────────────── */
@@ -483,8 +449,6 @@
   .checkbox-label input[type=checkbox] { accent-color: var(--accent); width: 14px; height: 14px; }
 
   /* ── Theme toggle ─────────────────────────────────────────────────────────── */
-  .theme-toggle { background: transparent; border: 1px solid var(--border2); border-radius: 20px; width: 30px; height: 30px; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: background 0.15s; }
-  .theme-toggle:hover { background: var(--surface2); }
 
   /* ── Light-theme contrast fixes ──────────────────────────────────────────────
      A handful of badge/status colors were tuned by eye against the dark --surface
@@ -492,8 +456,7 @@
   :root[data-theme="light"] .bh,
   :root[data-theme="light"] .sopen { color: #1f7a42; }
   :root[data-theme="light"] .err { color: #a8362f; }
-  :root[data-theme="light"] .status-select.status-phone_screen { color: #4338ca; }
-  :root[data-theme="light"] .status-select.status-interview { color: #7345a0; }
+
   :root[data-theme="light"] .src-chip.active { color: #4338ca; }
 
   /* ── 2026-12 redesign ───────────────────────────────────────────── */
@@ -521,7 +484,7 @@
   .jc-title-btn:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--muted); }
   .job .new-badge { font-family: inherit; font-size: 13px; font-weight: 600; color: var(--text); background: none; border: none; padding: 0; margin-left: 10px; letter-spacing: 0; white-space: nowrap; vertical-align: 2px; }
   .job .new-badge::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 5px; vertical-align: 1px; }
-  .job .stale-badge { font-family: inherit; font-size: 13px; color: var(--part); background: none; border: none; margin-left: 10px; padding: 0; }
+
   .job .job-co { font-family: inherit; font-size: 15px; color: var(--sub); margin-top: 2px; letter-spacing: 0; }
   .job .job-co b { color: var(--text); font-weight: 600; }
   .jc-q { font-size: 12px; color: var(--muted); margin-left: 4px; cursor: help; }
@@ -616,9 +579,9 @@
   .settings-sheet h2 { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
   .sheet-section { border-top: 1px solid var(--border); padding: 16px 0; }
   .sheet-label { font-weight: 700; font-size: 16px; margin-bottom: 10px; }
-  .settings-sheet .auto-panel { background: none; border: none; padding: 0; box-shadow: none; }
+
   .settings-sheet .config { margin: 0 !important; border-radius: 0; border: none; border-top: 1px solid var(--border); background: none; box-shadow: none; }
-  .settings-sheet .search-opts { background: none; border: none; padding: 0; margin: 0; }
+
   .settings-sheet .meta-row { margin: 0; }
   .sheet-foot { border-top: 1px solid var(--border); padding-top: 16px; display: flex; gap: 22px; }
 
@@ -627,7 +590,7 @@
   .settings-sheet .cfg-preview { font-size: 14px; color: var(--sub); }
   .settings-sheet .panel-jack { display: none; }
   .settings-sheet .toggle-btn, .settings-sheet .btn-util { font-family: inherit; font-size: 14px; letter-spacing: 0; }
-  .settings-sheet .cost-note, .settings-sheet .opt-label, .settings-sheet .opt-muted { font-family: inherit; font-size: 14px; letter-spacing: 0; color: var(--sub); }
+  .settings-sheet .opt-label, .settings-sheet .opt-muted { font-family: inherit; font-size: 14px; letter-spacing: 0; color: var(--sub); }
   .settings-sheet .meta-chip { font-family: inherit; font-size: 13px; border-radius: 6px; }
   .filter-bar { gap: 10px; align-items: center; }
   .filter-search { font-family: inherit !important; font-size: 14px !important; border-radius: 8px !important; padding: 7px 11px !important; background: var(--surface) !important; border: 1px solid var(--border2) !important; }
@@ -641,7 +604,7 @@
   .sheet-help { font-size: 14px; color: var(--sub); margin-top: 2px; }
   .settings-sheet .countdown-bar { margin-top: 6px; }
   .settings-sheet .opt-row { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin-bottom: 10px; }
-  .settings-sheet .opt-sep, .settings-sheet .opt-divider { display: none; }
+
   .settings-sheet select { font-family: inherit !important; font-size: 14px !important; padding: 5px 8px !important; border-radius: 8px !important; background: var(--surface) !important; border: 1px solid var(--border2) !important; color: var(--text) !important; }
   .settings-sheet .config-top { padding: 14px 0; }
   .settings-sheet .config-left { flex-direction: column; align-items: flex-start; gap: 2px; }
