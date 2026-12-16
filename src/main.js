@@ -4316,6 +4316,8 @@ let _scoringModelInUse = SCORING_MODEL;
 const _samplingFor = model => /^claude-haiku-5/.test(model || '') ? {} : { temperature: 0.2 };
 const AI_CEILING_BUFFER = 8; // points a job's score may exceed the AI scorer's own holistic score
 const _EXCERPT_FLAG_RE = /no (?:detailed )?(?:job )?description|description (?:is|was) (?:missing|not provided|truncated)|(?:posting|description) is truncated|truncated (?:posting|description)/i; // verdicts that blamed our own excerpt; re-read once
+// Job-listing sites that copy postings from elsewhere: pay, place and open/closed are often wrong or stale.
+const _JOB_SITE_RE = /showbizjobs|indeed\.|ziprecruiter|virtualvocations|themuse|builtin|linkedin|glassdoor|simplyhired|talent\.com|jooble|monster\.|careerbuilder|jobrapido|learn4good|itjobboard|adzuna|jobgether|dice\.com|snagajob/i;
 const _SAYS_EXPIRED_RE = /(?:appears?|listing|posting|position|job)(?: (?:is|was|has been|to be))? (?:expired|closed|filled)|no longer (?:accepting|available|open)|posted (?:roughly |about |over )?(?:[3-9]\d\d|\d{4,}) days/i;
 const NO_LIST_DESC_RE = /Workday|Personio|SuccessFactors|Eightfold|iCIMS/; // sources whose job list has no description text
 // What the AI scorer reads per job: the opening, then the part of the posting that starts at the
@@ -4703,7 +4705,7 @@ function normalizeJobScore(j, minSal) {
   // `score`) correctly reflect it everywhere at once instead of needing a parallel UI-only fix.
   // Web-search finds: the search often reports the listing as expired yet still returns it. Treat that
   // like a dead link (hidden, and dropped on the next load unless you saved or applied to it).
-  if (!_isDirectJob(j) && _SAYS_EXPIRED_RE.test(j.status_detail || '')) j = { ...j, _deadLink: true };
+  if (!_isDirectJob(j) && (_SAYS_EXPIRED_RE.test(j.status_detail || '') || (j.status === 'old' && +(/(\d+) days/.exec(j.status_detail || '') || [])[1] >= 180))) j = { ...j, _deadLink: true };
   if (j._deadLink === true) normalized = 0;
   // Direct-fetch jobs that never actually got Claude's semantic read (either past the top-100
   // description-richness cutoff in scoreATSJobsWithClaude, or a Haiku batch call that errored and
@@ -4718,7 +4720,7 @@ function normalizeJobScore(j, minSal) {
   // Web-search finds with no description: only the title has been judged, so they can't rank high, even
   // when the link loads (job sites serve expired postings as normal pages). Implausibly high pay on top of
   // that is the mark of a junk listing.
-  if (!_isDirectJob(j) && (j.description || '').length < 200) normalized = Math.min(j.salary_min >= 350000 ? 30 : 60, normalized);
+  if (!_isDirectJob(j) && (j.description || '').length < 200) normalized = Math.min(j.salary_min >= 350000 ? 30 : _JOB_SITE_RE.test(j.url || '') ? 45 : 60, normalized);
   // Cap health/pharma/biotech industry jobs — strong title fit doesn't overcome domain mismatch
   const _isHealthIndustry = /health(care)?|medical|clinical|pharma|biotech|hospital/i.test(j.industry || '') ||
     /health(care)?|medical|clinical|pharma|biotech/i.test(j.company || '');
