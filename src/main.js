@@ -4316,8 +4316,11 @@ let _scoringModelInUse = SCORING_MODEL;
 const _samplingFor = model => /^claude-haiku-5/.test(model || '') ? {} : { temperature: 0.2 };
 const AI_CEILING_BUFFER = 8; // points a job's score may exceed the AI scorer's own holistic score
 const _EXCERPT_FLAG_RE = /no (?:detailed )?(?:job )?description|description (?:is|was) (?:missing|not provided|truncated)|(?:posting|description) is truncated|truncated (?:posting|description)/i; // verdicts that blamed our own excerpt; re-read once
-// Job-listing sites that copy postings from elsewhere: pay, place and open/closed are often wrong or stale.
-const _JOB_SITE_RE = /showbizjobs|indeed\.|ziprecruiter|virtualvocations|themuse|builtin|linkedin|glassdoor|simplyhired|talent\.com|jooble|monster\.|careerbuilder|jobrapido|learn4good|itjobboard|adzuna|jobgether|dice\.com|snagajob/i;
+// A web-search find is only shown if the app could check it: the link is a posting on a company's own
+// hosted job board (Greenhouse, Lever, Ashby and similar), or it came with a real description. Anything
+// else (Indeed, showbizjobs, a copied listing) was scored from a title alone, and its pay, place and
+// open/closed status can't be trusted.
+const _isUnconfirmedWebFind = j => !_isDirectJob(j) && !KNOWN_ATS_RE.test(j.url || '') && (j.description || '').length < 200;
 const _SAYS_EXPIRED_RE = /(?:appears?|listing|posting|position|job)(?: (?:is|was|has been|to be))? (?:expired|closed|filled)|no longer (?:accepting|available|open)|posted (?:roughly |about |over )?(?:[3-9]\d\d|\d{4,}) days/i;
 const NO_LIST_DESC_RE = /Workday|Personio|SuccessFactors|Eightfold|iCIMS/; // sources whose job list has no description text
 // What the AI scorer reads per job: the opening, then the part of the posting that starts at the
@@ -4717,10 +4720,8 @@ function normalizeJobScore(j, minSal) {
   // reasonably, but can't present as a top-tier match until it's actually been checked.
   const _neverAiScored = !j._haikuScored; // AI-search-found jobs too: they used to skip scoring entirely and rank on rule scores alone
   if (_neverAiScored) normalized = Math.min(70, normalized);
-  // Web-search finds with no description: only the title has been judged, so they can't rank high, even
-  // when the link loads (job sites serve expired postings as normal pages). Implausibly high pay on top of
-  // that is the mark of a junk listing.
-  if (!_isDirectJob(j) && (j.description || '').length < 200) normalized = Math.min(j.salary_min >= 350000 ? 30 : _JOB_SITE_RE.test(j.url || '') ? 45 : 60, normalized);
+  // Web-search finds on a company board that came with no description: only the title has been judged.
+  if (!_isDirectJob(j) && (j.description || '').length < 200) normalized = Math.min(60, normalized);
   // Cap health/pharma/biotech industry jobs — strong title fit doesn't overcome domain mismatch
   const _isHealthIndustry = /health(care)?|medical|clinical|pharma|biotech|hospital/i.test(j.industry || '') ||
     /health(care)?|medical|clinical|pharma|biotech/i.test(j.company || '');
@@ -4960,6 +4961,7 @@ function loadCache() {
   currentJobs = cached.jobs.map(j => normalizeJobScore(j, minSal))
     .filter(j => {
       if (j._deadLink === true && !_keepClosed.has(j.url)) return false;
+      if (_isUnconfirmedWebFind(j) && !_keepClosed.has(j.url)) return false; // saved or applied jobs stay
       if (!_isDirectJob(j) && isAtsBoardIndex(j.url) && _cachedDirectCos.has(_companyKey(j.company))) {
         console.info(`[cache] Dropping web result "${j.title}" @ ${j.company}: links to the job list of a board the direct scan covers`);
         return false;
@@ -7116,9 +7118,14 @@ async function runSearch(dryRun = false, atsOnly = false) {
       .replace(/\bsr\.?\s*/gi, 'senior ').replace(/\bjr\.?\s*/gi, 'junior ')
       .replace(/\bii\b|\biii\b/gi, '').replace(/[^\w\s]/g, ' ').replace(/\s+/g, ' ').trim();
     const _directCos = new Set(jobArrays.flat().filter(_isDirectJob).map(j => _companyKey(j.company)));
+    let _unconfirmedWeb = 0;
     let allJobs = jobArrays.flat().filter(j => {
       if (!_isDirectJob(j) && isAtsBoardIndex(j.url) && _directCos.has(_companyKey(j.company))) {
         logLine(`Dropped web result "${j.title}" @ ${j.company}: it links to the company's job list, and the direct scan already read that board`, 'filtered');
+        return false;
+      }
+      if (_isUnconfirmedWebFind(j)) {
+        _unconfirmedWeb++;
         return false;
       }
       if (isSuspiciousHostDomain(j.url)) {
@@ -7168,6 +7175,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
       seenKeys.add(key);
       return true;
     });
+    if (_unconfirmedWeb) logLine(`Hid ${_unconfirmedWeb} web find${_unconfirmedWeb === 1 ? '' : 's'} that couldn't be checked: not on a company job board, and no job description to read`, 'filtered');
 
     // Second-pass cross-source dedup: catches the same job reported twice by DIFFERENT sources —
     // e.g. the ATS board says "Content Quality Analyst, Music" and AI web search says "Content
