@@ -637,6 +637,7 @@ const server = http.createServer(async (req, res) => {
         location: (p.location || (p.locations || [])[0] || '').trim(),
         type: 'Full-time',
         department: p.department || '',
+        posted_at: p.t_create ? new Date(p.t_create * 1000).toISOString() : null,
         description: descs.get(p.id) || '',
       })).filter(j => j.title);
       const text = JSON.stringify({ jobs });
@@ -710,7 +711,7 @@ const server = http.createServer(async (req, res) => {
         const loc = d.full_location || d.location_name || d.short_location || '';
         const et = String(d.employment_type || '');
         byId.set(d.slug || d.req_id, { title: d.title, url: `https://${host}/main/jobs/${d.slug || d.req_id}?lang=${d.language || 'en-us'}`, location: remote && !/remote/i.test(loc) ? `Remote - ${loc}` : loc,
-          type: /part/i.test(et) ? 'Part-time' : /contract|temp/i.test(et) ? 'Contract' : 'Full-time', department: (d.categories && d.categories[0] && d.categories[0].name) || '', description: _plain(d.description).slice(0, 4000) }); } };
+          type: /part/i.test(et) ? 'Part-time' : /contract|temp/i.test(et) ? 'Contract' : 'Full-time', department: (d.categories && d.categories[0] && d.categories[0].name) || '', posted_at: d.posted_date || d.create_date || null, description: _plain(d.description).slice(0, 4000) }); } };
       const page = async (extra) => { const r = await fetch(`https://${host}/api/jobs?${extra}`, { headers: { ..._ATS_UA, Accept: 'application/json' } }); if (!r.ok) { const e = new Error(`Jibe ${r.status}`); e.status = r.status === 404 ? 404 : 502; throw e; } return r.json(); };
       const first = await page('page=1&limit=100'); add(first.jobs || []);
       const total = first.totalCount || (first.jobs || []).length;
@@ -791,7 +792,7 @@ const server = http.createServer(async (req, res) => {
         const pay = d.payRangeDetails ? ' Compensation: ' + JSON.stringify(d.payRangeDetails).replace(/["{}\[\]]/g, ' ') : '';
         out.push({ title: d.name || j.name, url: d.url || j.url, location: locs,
           type: /part/i.test(et) ? 'Part-time' : /contract|intern|temp/i.test(et) ? 'Contract' : 'Full-time',
-          department: (d.department && d.department.name) || (j.department && j.department.label) || '',
+          department: (d.department && d.department.name) || (j.department && j.department.label) || '', posted_at: d.createdOn ? new Date(d.createdOn).toISOString() : null,
           description: _plain(((d.description && d.description.role) || '') + ' ' + ((d.description && d.description.company) || '')).slice(0, 9000) + pay });
       });
       return out;
@@ -811,7 +812,7 @@ const server = http.createServer(async (req, res) => {
         const et = String(j.employment_type || '');
         return { title: j.title, url: j.absolute_url, location: remote ? (loc ? `Remote - ${loc}` : 'Remote') : loc,
           type: /part/i.test(et) ? 'Part-time' : /contract|temp|intern/i.test(et) ? 'Contract' : 'Full-time',
-          department: (j.departments && j.departments[0] && j.departments[0].name) || '',
+          department: (j.departments && j.departments[0] && j.departments[0].name) || '', posted_at: j.first_published_at || j.created_at || null,
           description: String(j.content_plain || _plain(j.content)).replace(/\s+/g, ' ').slice(0, 9000) };
       });
     });

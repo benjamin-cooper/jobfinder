@@ -6378,7 +6378,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
                 location: j.location || 'Unknown',
                 url: j.url, source: `${ats.label} Direct`, type: j.type || 'Full-time',
                 description: (j.description || '').slice(0, DESC_MAX), salary_min: null, salary_max: null, salary_note: null,
-                posted_at: null, status: 'open',
+                posted_at: j.posted_at || null, status: 'open',
                 status_detail: `Active on ${ats.label} as of ${nowLabel}`,
                 url_verified: true, score: 0,
               }));
@@ -6950,7 +6950,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
                   location: j.location || 'Unknown',
                   url: j.url, source: `${ats.label} Direct`, type: j.type || 'Full-time',
                   description: (j.description || '').slice(0, DESC_MAX), salary_min: null, salary_max: null, salary_note: null,
-                  posted_at: null, status: 'open',
+                  posted_at: j.posted_at || null, status: 'open',
                   status_detail: `Active on ${ats.label} as of ${nowLabel}`,
                   url_verified: true, score: 0,
                 }));
