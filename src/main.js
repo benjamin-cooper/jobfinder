@@ -4796,6 +4796,7 @@ function normalizeJobScore(j, minSal) {
   // down in the 40s, below anything worth opening. "Lead" PM roles are a smaller stretch.
   if (isPmOrTpmTitle && /\b(principal|staff|group|director|head\sof|vp\b|vice.pres)/.test(t)) normalized = Math.min(normalized, 45);
   else if (isPmOrTpmTitle && /\blead\b/.test(t)) normalized = Math.min(normalized, 55);
+  else if (isPmOrTpmTitle) normalized = Math.min(normalized, 58); // plain and Senior PM titles too: no PM experience, so they sit below the analyst and evaluation roles
   const _pmExpReq = excl('pm') && isPmOrTpmTitle && pmExperienceRequired(j.description);
   if (_pmExpReq) normalized = Math.min(normalized, 60);
   const _codeReq = excl('coding') ? codingRequirement(j.description, j.title) : null;
