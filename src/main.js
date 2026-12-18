@@ -382,7 +382,7 @@ async function findMissingTitles() {
   const JSON_SHAPE = '{"groups":[{"name":"","why":"","fit":"strong","phrases":[""]}]}';
   const RULES = `For each group give:
 - "name": a short plain name for the kind of work
-- "why": one sentence on why it fits this person, citing their profile
+- "why": one sentence on why it fits, citing their profile. Address the seeker directly as "you" and "your": never "he", "she", "her", "his", "they", "this person" or "the candidate", and never guess anyone's gender
 - "fit": "strong" if it's close to their core work, "maybe" if it's a reasonable stretch
 - "phrases": 2 to 6 lowercase title phrases that catch these jobs. Each phrase must appear word for word inside at least one listed title, and be specific enough not to catch unrelated jobs: never a lone generic word like "analyst", "manager", "operations" or "specialist".
 
@@ -444,7 +444,7 @@ Reply with only JSON: ${JSON_SHAPE}`;
         .filter(p => { const re = _titleListRe([p]); return pool.some(([t]) => re.test(t)); });
       const re = phrases.length ? _titleListRe(phrases) : null;
       const hits = re ? pool.filter(([t]) => re.test(t)) : [];
-      return { name: String(g.name || 'Other titles'), why: String(g.why || ''), fit: g.fit === 'strong' ? 'strong' : 'maybe', phrases, openings: hits.reduce((n, [, c]) => n + c, 0), examples: hits.slice(0, 4).map(([t]) => t) };
+      return { name: String(g.name || 'Other titles'), why: _toYou(String(g.why || '')), fit: g.fit === 'strong' ? 'strong' : 'maybe', phrases, openings: hits.reduce((n, [, c]) => n + c, 0), examples: hits.slice(0, 4).map(([t]) => t) };
     }).filter(g => g.phrases.length && g.openings);
     renderTitleSuggestions(stored.at);
   } catch (e) {
