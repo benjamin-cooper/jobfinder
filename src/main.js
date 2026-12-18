@@ -288,6 +288,8 @@ function getAddedTitles() {
   return { strong: [..._addedCache.strong], good: [..._addedCache.good] };
 }
 // Scoring runs per job, so the regexes are built once per change.
+// True when a title contains a phrase the user added themselves (ticked or typed). Those override built-in exclusions.
+const _isUserTitle = t => !!(t && (_addedTitleRe('strong')?.test(t) || _addedTitleRe('good')?.test(t)));
 const _addedTitleRe = kind => { getAddedTitles(); return kind in _addedRe ? _addedRe[kind] : (_addedRe[kind] = _titleListRe(_addedCache[kind])); };
 // A value placed inside quotes in an onclick="…('here')" attribute. HTML-escaping alone isn't enough: the browser turns
 // &#39; back into ' before running the code, so quotes and backslashes are escaped for JavaScript first.
@@ -4333,7 +4335,7 @@ function scoreIndustry(co, aiIndustry) {
 // so merging everything would be a much bigger, riskier change than the actual recurring risk
 // (this one pattern drifting) calls for.
 function _isBareEngineerTitle(t) {
-  return /\b(sr\.?|senior|staff|principal|lead|associate|jr\.?|junior|i{1,3}|1|2|3)?\s*(software|backend|frontend|front[- ]?end|full[- ]?stack|platform|infrastructure|devops|site[- ]?reliability|sre|mobile|ios|android|cloud|security|network|systems?)?\s*(engineer|engineering|developer)\b/i.test(t)
+  return !_isUserTitle(t) && /\b(sr\.?|senior|staff|principal|lead|associate|jr\.?|junior|i{1,3}|1|2|3)?\s*(software|backend|frontend|front[- ]?end|full[- ]?stack|platform|infrastructure|devops|site[- ]?reliability|sre|mobile|ios|android|cloud|security|network|systems?)?\s*(engineer|engineering|developer)\b/i.test(t)
     && !/content|quality|curation|editorial|annotation|integrity|taxonomy|metadata|governance|moderat|labeling|trust.and.safety/.test(t);
 }
 // Stored description cap. Was 5000, which cut off the requirements and compensation sections of ~35% of
@@ -5733,7 +5735,9 @@ async function runSearch(dryRun = false, atsOnly = false) {
     // slipping through this filter entirely and scoring 92 before the fix in normalizeJobScore).
     // \b(staff|senior|principal|sr\.?|lead|associate)\s+engineer\b below catches that reversed
     // form directly regardless of what domain word follows the title.
-    const excludeRe = TUNED ? /software.eng|machine.learn.eng|ml.eng|data.eng|backend|frontend|full.?stack|platform.eng|infrastructure|devops|site.reliab|research.sci|applied.sci|research.eng|ux.res|user.res|architect|swe\b|sde\b|mle\b|part.?time|\bpt\b.{0,6}(role|job|position)|\(part|\bqa\b.{0,10}eng|test.{0,6}eng|automation.eng|systems.eng|reliability.eng|(?:recommendation|search|ranking).{0,10}eng|eng.{0,15}(?:recommendation|search|ranking)|\b(staff|senior|principal|sr\.?|lead|associate)\s+engineer\b(?!.{0,20}quality)|\bsdet\b|(?:product|software|hardware|platform|mobile|web|game|security|network|cloud|performance|load|release|field)\s+quality\s+eng|machine[\s-]?learning\s+manager|data[\s-]?science\s+manager|applied[\s-]?science\s+manager|\bml\s+manager\b|\bengineering\s+manager\b|\bvp\b|vice.president|\bdefense\b|\bhomeland\b|\bpublic[\s-]sector\b|\bgovernment\b|\bfederal\s+(agency|contractor|government)\b|\bclearance\b|\bdod\b|\bclinical\b|\bmedical\s+(record|cod|billing|terminol)|\behr\b|\bemr\b|\bpharmaco|\bintern(?:ship)?\b|supplier\s+quality|manufactur|\bmechanical\b|\belectrical\s+eng|\bsilicon\b|\basic\b|\bwafer|semiconductor|\bpcb\b|firmware|embedded\s+(software|systems|linux|firmware|eng)|\brtl\b|\banalog\b|\boptical\b|\bthermal\b|supply\s+chain|procurement|\bwarehouse|\blogistics\b|\bfacilities\b|financial\s+analyst|revenue\s+analyst|sales\s+(compensation|operations|enablement)|executive\s+assistant|\bpayroll\b|\baccountant\b|(call|contact)\s+cent(er|re)|people\s+(operations|partner|business\s+partner|ops)|human\s+resources|\bhr\b|talent\s+(acquisition|partner|management)|\brecruit(er|ing|ment)\b/i : buildExcludeRe();
+    const _excludeRe0 = TUNED ? /software.eng|machine.learn.eng|ml.eng|data.eng|backend|frontend|full.?stack|platform.eng|infrastructure|devops|site.reliab|research.sci|applied.sci|research.eng|ux.res|user.res|architect|swe\b|sde\b|mle\b|part.?time|\bpt\b.{0,6}(role|job|position)|\(part|\bqa\b.{0,10}eng|test.{0,6}eng|automation.eng|systems.eng|reliability.eng|(?:recommendation|search|ranking).{0,10}eng|eng.{0,15}(?:recommendation|search|ranking)|\b(staff|senior|principal|sr\.?|lead|associate)\s+engineer\b(?!.{0,20}quality)|\bsdet\b|(?:product|software|hardware|platform|mobile|web|game|security|network|cloud|performance|load|release|field)\s+quality\s+eng|machine[\s-]?learning\s+manager|data[\s-]?science\s+manager|applied[\s-]?science\s+manager|\bml\s+manager\b|\bengineering\s+manager\b|\bvp\b|vice.president|\bdefense\b|\bhomeland\b|\bpublic[\s-]sector\b|\bgovernment\b|\bfederal\s+(agency|contractor|government)\b|\bclearance\b|\bdod\b|\bclinical\b|\bmedical\s+(record|cod|billing|terminol)|\behr\b|\bemr\b|\bpharmaco|\bintern(?:ship)?\b|supplier\s+quality|manufactur|\bmechanical\b|\belectrical\s+eng|\bsilicon\b|\basic\b|\bwafer|semiconductor|\bpcb\b|firmware|embedded\s+(software|systems|linux|firmware|eng)|\brtl\b|\banalog\b|\boptical\b|\bthermal\b|supply\s+chain|procurement|\bwarehouse|\blogistics\b|\bfacilities\b|financial\s+analyst|revenue\s+analyst|sales\s+(compensation|operations|enablement)|executive\s+assistant|\bpayroll\b|\baccountant\b|(call|contact)\s+cent(er|re)|people\s+(operations|partner|business\s+partner|ops)|human\s+resources|\bhr\b|talent\s+(acquisition|partner|management)|\brecruit(er|ing|ment)\b/i : buildExcludeRe();
+    // A title the user added themselves is wanted even if a built-in exclusion word ("architect", "engineer") is in it.
+    const excludeRe = { test: str => !_isUserTitle(str) && _excludeRe0.test(str) };
     const kwRe = _skipRecorder(_kwRe0, excludeRe); // counts skipped titles for "Find titles I'm missing"
     const nowLabel = new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 
@@ -7320,7 +7324,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
       const title = j.title || '';
       // Gartner/Forrester-style "Director Analyst", "Sr Director Analyst", "VP Analyst" are individual research-analyst titles, not people managers
       const _icAnalyst = /\b(?:sr\.?\s+|senior\s+)?(?:director|vp|vice president),?\s+analyst\b/i.test(title);
-      if (excl('engineering') && !_icAnalyst && swePattern.test(title)) {
+      if (excl('engineering') && !_icAnalyst && !_isUserTitle(title) && swePattern.test(title)) {
         const _why = /\bdirector\b|\bvp\b|vice.president|\bhead\s+of\b/i.test(title) ? 'Director / VP / Head of'
           : /research|scientist/i.test(title) ? 'Research / ML scientist role' : 'Engineering role';
         logLine(`Dropped: "${title}" @ ${j.company} (${_why.toLowerCase()})`, 'filtered');
@@ -7430,7 +7434,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
     // Skills are also capped (not just role/seniority) so the default 13 doesn't pad the total.
     const engMgrPattern = /\b(engineering|software|platform|infrastructure|data|ml|ai|machine[\s-]?learning|data[\s-]?science|applied[\s-]?science|research[\s-]?science)\s+manager\b|\bmanager\s*,?\s*(engineering|software|platform)\b|\b(director|vp|head)\s+of\s+(engineering|software|platform|infrastructure|machine[\s-]?learning|data[\s-]?science)\b/i;
     allJobs = allJobs.map(j => {
-      if ((excl('people-mgmt') || excl('engineering')) && engMgrPattern.test(j.title || '')) {
+      if ((excl('people-mgmt') || excl('engineering')) && !_isUserTitle(j.title || '') && engMgrPattern.test(j.title || '')) {
         const cappedRole     = Math.min(j.score_role     || 0, 6);
         const cappedSkills   = Math.min(j.score_skills   || 0, 6);
         const cappedSeniority = Math.min(j.score_seniority || 0, 6);
