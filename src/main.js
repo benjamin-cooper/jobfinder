@@ -212,7 +212,7 @@ function industryScoreByRank(rank) { return _IND_RANK_SCORES[Math.min(rank, _IND
 const ROLE_PRESETS = {
   'content-ops': {
     label: 'Content Ops / Data Quality',
-    kwRe: /safeguard|enforcement.{0,3}(anal|lead|spec)|model.policy|product.policy|\binsights?\b|(community|competitive|customer|market|narrative|client).intelligence|measurement.(succ|sci|anal)|\bai.{0,3}(programs?|operations?|ops|automation|analyst)\b|automation.anal|product.op(s|eration)|trust.{1,5}safety|data.op(s|eration)|analyst.{0,40}\b(analytics|insights)\b|analytics.{1,5}insights|quality|curation|curator\b|content.op|llm|ai.eval|personali|recommendation|metadata|annotat|labeling|ontology|trust.and.safety|catalog|data.anal|product.anal|product.qual|program.manag|operations.manag|ops.manag|search.qual|relevance.anal|relevance.spec|relevance.eng|search.relev|taxonomy|knowledge.graph|editorial|content.integr|content.policy|integrity.anal|eval.spec|insights.manag|insights.{1,20}anal|consumer.insight|product.insight|market.insight|audience.insight|search.engine|information.arch|discovery.qual|feed.qual|ranking.qual|experimentation.anal|ab.test|ai.train|ai.quality|ai.govern|responsible.ai|knowledge.manag|content.review|data.ops|digital.op|curatorial|eval.lead|rlhf|moderat|playlist|data.govern|data.steward|evaluat|classif|red.team|fact.check|quality.assur|rights.manag|locali|transcri|ground.truth|benchmark|product.manag|content.lead|content.spec|content.coord|search.spec|knowledge.base|data.catalog|content.audit|content.strat|model.eval|safety.eval|ai.safety|data.observ|content.mod|semantic.search|rerank|vector.search|intent.classif|data.valid|content.anal|dataset.manag|music.metadata|music.data|audio.metadata|media.metadata|music.catalog|audio.catalog|media.catalog|corpus|content.discover|search.operations|data.tagging|nlp.anal|nlp.spec|nlp.qual|product.ops|signal.qual|feature.qual|ml.qual|ai.content|human.eval|human.feedback|label.qual|label.manag|data.enrichment|data.integr|data.hygiene|content.classif|asset.manag|digital.asset|content.perform|performance.anal|performance.strateg|content.impact|copyright.anal|rights.anal|royalt|\ba\s*&\s*r\b|\bjudge\b|rubric|inter.annotator/i,
+    kwRe: /safeguard|enforcement.{0,3}(anal|lead|spec)|model.policy|product.policy|\binsights?\b|(community|competitive|customer|market|narrative|client).intelligence|measurement.(succ|sci|anal)|\bai.{0,3}(programs?|operations?|ops|automation|analyst)\b|automation.anal|product.op(s|eration)|trust.{1,5}safety|data.op(s|eration)|analyst.{0,40}\b(analytics|insights)\b|analytics.{1,5}insights|quality|curation|curator\b|content.op|llm|ai.eval|personali|recommendation|metadata|annotat|labeling|ontology|trust.and.safety|catalog|data.anal|product.anal|product.qual|program.manag|operations.manag|ops.manag|search.qual|relevance.anal|relevance.spec|relevance.eng|search.relev|taxonomy|knowledge.graph|editorial|content.integr|content.policy|integrity.anal|eval.spec|insights.manag|insights.{1,20}anal|consumer.insight|product.insight|market.insight|audience.insight|search.engine|information.arch|discovery.qual|feed.qual|ranking.qual|experimentation.anal|ab.test|ai.train|ai.quality|ai.govern|responsible.ai|knowledge.manag|content.review|data.ops|digital.op|curatorial|eval.lead|rlhf|moderat|playlist|data.govern|data.steward|evaluat|classif|red.team|fact.check|quality.assur|rights.manag|locali|transcri|ground.truth|benchmark|product.manag|content.lead|content.spec|content.coord|search.spec|knowledge.base|data.catalog|content.audit|content.strat|model.eval|safety.eval|ai.safety|data.observ|content.mod|semantic.search|rerank|vector.search|intent.classif|data.valid|content.anal|dataset.manag|music.metadata|music.data|audio.metadata|media.metadata|music.catalog|audio.catalog|media.catalog|corpus|content.discover|search.operations|data.tagging|nlp.anal|nlp.spec|nlp.qual|product.ops|signal.qual|feature.qual|ml.qual|ai.content|human.eval|human.feedback|label.qual|label.manag|data.enrichment|data.integr|data.hygiene|content.classif|asset.manag|digital.asset|content.perform|performance.anal|performance.strateg|content.impact|copyright.anal|rights.anal|royalt|\ba\s*&\s*r\b|\bjudge\b|rubric|inter.annotator|analytics.engineer/i,
   },
   'editorial': {
     label: 'Editorial / Writing',
@@ -220,7 +220,7 @@ const ROLE_PRESETS = {
   },
   'data-science': {
     label: 'Data Science / Analytics',
-    kwRe: /safeguard|enforcement.{0,3}(anal|lead|spec)|model.policy|product.policy|\binsights?\b|(community|competitive|customer|market|narrative|client).intelligence|measurement.(succ|sci|anal)|\bai.{0,3}(programs?|operations?|ops|automation|analyst)\b|automation.anal|product.op(s|eration)|analyst.{0,40}\b(analytics|insights)\b|analytics.{1,5}insights|data.op(s|eration)|data.sci|data.anal|business.anal|product.anal|analytics.eng|bi.anal|intelligence.anal|insights.{1,20}anal|consumer.insight|market.insight|audience.insight|growth.anal|revenue.anal|financial.anal|ops.anal|customer.anal|experimentation.anal|ab.test|a\/b.test|statistical.anal|quant.anal|data.visual|analytics.manag|analytics.lead|head.of.data|data.manag|data.strateg|predictive.anal|behavioral.anal|performance.anal|measurement.anal|attribution.anal|research.anal|quantitative.res|risk.anal|fraud.anal|data.sci.manag|analytics.dir|data.platform.anal|data.report|reporting.anal|kpi|dashboard|sql.anal|python.anal|ml.anal|machine.learn.anal|data.model|feature.engineer/i,
+    kwRe: /safeguard|enforcement.{0,3}(anal|lead|spec)|model.policy|product.policy|\binsights?\b|(community|competitive|customer|market|narrative|client).intelligence|measurement.(succ|sci|anal)|\bai.{0,3}(programs?|operations?|ops|automation|analyst)\b|automation.anal|product.op(s|eration)|analyst.{0,40}\b(analytics|insights)\b|analytics.{1,5}insights|data.op(s|eration)|data.sci|data.anal|business.anal|product.anal|analytics.eng|bi.anal|intelligence.anal|insights.{1,20}anal|consumer.insight|market.insight|audience.insight|growth.anal|revenue.anal|financial.anal|ops.anal|customer.anal|experimentation.anal|ab.test|a\/b.test|statistical.anal|quant.anal|data.visual|analytics.manag|analytics.lead|head.of.data|data.manag|data.strateg|predictive.anal|behavioral.anal|performance.anal|measurement.anal|attribution.anal|research.anal|quantitative.res|risk.anal|fraud.anal|data.sci.manag|analytics.dir|data.platform.anal|data.report|reporting.anal|kpi|dashboard|sql.anal|python.anal|ml.anal|machine.learn.anal|data.model|feature.engineer|analytics.engineer/i,
   },
   'product': {
     label: 'Product Management',
@@ -519,6 +519,27 @@ function toggleIndustry(label) {
   if (current.has(label)) current.delete(label); else current.add(label);
   localStorage.setItem('jf_industry_filter', JSON.stringify([...current]));
   renderScanIndustryFilter();
+}
+
+// Jobs read straight from a company's board come from these sources.
+const _isBoardSource = source => /( Direct|^Workday|^Personio)$/.test(source || '');
+const CARRY_MAX_MS = 7 * 24 * 60 * 60 * 1000;
+// A board that doesn't answer (outage, rate limit) says nothing about its jobs, so they shouldn't vanish from the list.
+// Jobs from the last scan at a company whose board failed this time are kept, marked as not rechecked, for a week.
+function carryOverFromFailedBoards(previous, current, failedCompanies, now = Date.now(), previousTs = now) {
+  if (!failedCompanies.size) return [];
+  const have = new Set(current.map(j => j.url));
+  const kept = [];
+  for (const j of previous) {
+    if (!j.url || have.has(j.url) || !failedCompanies.has(j.company) || !_isBoardSource(j.source)) continue;
+    const since = j._lastConfirmed || previousTs;
+    if (now - since > CARRY_MAX_MS) continue;
+    kept.push({
+      ...j, _lastConfirmed: since, isNewThisSearch: false,
+      status_detail: `Last confirmed open ${new Date(since).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}. ${j.company}'s job board didn't answer on the latest scan, so this wasn't rechecked.`,
+    });
+  }
+  return kept;
 }
 
 function filterSlugsByIndustry(arr) {
@@ -5408,6 +5429,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
   // requests pause (scoring, searching) the latest log line is shown instead. The old text advanced on a
   // fixed clock, so it said "Almost done" while the scan was still fetching boards.
   let _boardsDone = 0, _boardsFailed = 0, _lastBoardTick = Date.now(), _keptPrevious = false;
+  const _failedBoards = new Set(); // companies whose job board didn't answer this scan
   let _boardsTotal = 900;
   try { _boardsTotal = Math.max(50, _wizTrackedCount()); } catch {}
   _lastLogMsg = '';
@@ -5748,9 +5770,9 @@ async function runSearch(dryRun = false, atsOnly = false) {
       try {
         const r = await request(entry);
         if (gone?.(r, entry)) return [];
-        if (!r.ok) { failed.push(`${entry[0]} (${r.status})`); return []; }
+        if (!r.ok) { failed.push(`${entry[0]} (${r.status})`); _failedBoards.add(entry[0]); return []; }
         return await read(r, entry);
-      } catch (e) { failed.push(`${entry[0]} (${e?.message || 'error'})`); return []; }
+      } catch (e) { if (e?.name !== 'AbortError') { failed.push(`${entry[0]} (${e?.message || 'error'})`); _failedBoards.add(entry[0]); } return []; }
     }))).flat();
     const _firstFew = (list, n) => list.slice(0, n).join(', ') + (list.length > n ? '…' : '');
     const _logResponded = (label, ok, asked, matches, failed) =>
@@ -6151,7 +6173,9 @@ async function runSearch(dryRun = false, atsOnly = false) {
             if (!r.ok) {
               // 403/422 = board genuinely gone; cache it so we skip next scan
               if ((r.status === 403 || r.status === 422) && page === 0) _newDeadWd.add(`${tenant}/${board}`);
-              _wdErr = _wdErr || `HTTP ${r.status} (${name})`; break;
+              _wdErr = _wdErr || `HTTP ${r.status} (${name})`;
+              if (!((r.status === 403 || r.status === 422) && page === 0)) _failedBoards.add(name);
+              break;
             }
             const data = await r.json();
             if (page === 0) { _wdOk++; bigTotal = data.total || 0; }
@@ -6180,7 +6204,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
             }
           }
           return matched;
-        } catch(e) { if (!_wdErr) { _wdErr = e.message || String(e); } return matched; }
+        } catch(e) { if (!_wdErr) { _wdErr = e.message || String(e); } if (e?.name !== 'AbortError') _failedBoards.add(name); return matched; }
       })
     )).map(r => r.status === 'fulfilled' ? r.value : []).flat();
     // Workday's list API carries no description, so every Workday job was being scored (and checked for
@@ -7434,6 +7458,14 @@ async function runSearch(dryRun = false, atsOnly = false) {
       _keptPrevious = true;
       applyView();
       return;
+    }
+
+    // Boards that didn't answer keep last scan's jobs instead of silently losing them.
+    const _carried = carryOverFromFailedBoards(_previous?.jobs || [], allJobs, _failedBoards, Date.now(), _previous?.ts);
+    if (_carried.length) {
+      allJobs = [...allJobs, ..._carried];
+      const _who = [...new Set(_carried.map(j => j.company))];
+      logLine(`Kept ${_carried.length} job${_carried.length > 1 ? 's' : ''} from ${_who.length} board${_who.length > 1 ? 's' : ''} that didn't answer this scan (not rechecked): ${_who.slice(0, 6).join(', ')}${_who.length > 6 ? '…' : ''}`, 'filtered');
     }
 
     // Tag jobs that are new since the last search

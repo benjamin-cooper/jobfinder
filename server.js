@@ -133,6 +133,32 @@ function saveLastGood() {
   if (_lgTimer) return;
   _lgTimer = setTimeout(() => { _lgTimer = null; saveLastGoodNow(); }, 30000);
 }
+// Workday: every board is its own host but they share one rate limiter, and a scan used to send all ~100 boards'
+// requests at once (thousands of HTTP 429s). Requests now go through a small queue: a few at a time, a short gap
+// between starts, and when Workday answers 429 everything pauses for as long as it asks (Retry-After) before one retry.
+const WD_CONCURRENCY = 3, WD_GAP_MS = 300, WD_PAUSE_DEFAULT_S = 20, WD_PAUSE_MAX_S = 120;
+const _wdQueue = [];
+let _wdActive = 0, _wdPausedUntil = 0, _wdNextStart = 0;
+function _wdPump() {
+  if (_wdActive >= WD_CONCURRENCY || !_wdQueue.length) return;
+  const now = Date.now(), at = Math.max(now, _wdPausedUntil, _wdNextStart);
+  if (at > now) { setTimeout(_wdPump, at - now); return; }
+  _wdNextStart = now + WD_GAP_MS; _wdActive++;
+  _wdQueue.shift()(() => { _wdActive--; _wdPump(); });
+  _wdPump();
+}
+const _wdSlot = () => new Promise(resolve => { _wdQueue.push(resolve); _wdPump(); });
+async function _wdFetch(url, opts) {
+  for (let attempt = 0; ; attempt++) {
+    const release = await _wdSlot();
+    let r;
+    try { r = await fetch(url, opts); } finally { release(); }
+    if (r.status !== 429 || attempt >= 1) return r;
+    const wait = Math.min(Math.max(+r.headers.get('retry-after') || WD_PAUSE_DEFAULT_S, 1), WD_PAUSE_MAX_S);
+    _wdPausedUntil = Math.max(_wdPausedUntil, Date.now() + wait * 1000);
+    console.log(`[workday] 429 — pausing all Workday requests for ${wait}s`);
+  }
+}
 const LG_ROUTES = new Set(['workday', 'gh', 'lever', 'ashby', 'workable', 'breezy', 'bamboohr', 'eightfold', 'icims', 'jibe',
   'successfactors', 'oracle', 'rippling', 'gem', 'pinpoint', 'rostr', 'himalayas']);
 
@@ -257,7 +283,7 @@ async function handle(req, res) {
     console.log(`[workday] FETCH ${tenant}/${board} offset=${offset}`);
     try {
       const wdUrl = `https://${tenant}.wd${wdNum}.myworkdayjobs.com/wday/cxs/${tenant}/${board}/jobs`;
-      const r = await fetch(wdUrl, {
+      const r = await _wdFetch(wdUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -326,7 +352,7 @@ async function handle(req, res) {
     const cached = url.searchParams.get('bust') === '1' ? null : proxyCache.get(cacheKey);
     if (cached && Date.now() - cached.ts < CACHE_TTL_MS) { res.writeHead(200, { 'Content-Type': 'application/json', 'X-Cache': 'HIT' }); res.end(cached.data); return; }
     try {
-      const r = await fetch(`https://${tenant}.wd${wdNum}.myworkdayjobs.com/wday/cxs/${tenant}/${board}${path}`, {
+      const r = await _wdFetch(`https://${tenant}.wd${wdNum}.myworkdayjobs.com/wday/cxs/${tenant}/${board}${path}`, {
         headers: { 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36' }
       });
       if (!r.ok) { res.writeHead(r.status === 404 ? 404 : 502); res.end(JSON.stringify({ error: `Workday ${r.status}` })); return; }
