@@ -7,6 +7,7 @@ import http from 'http';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import zlib from 'zlib';
 
 const PORT = Number(process.env.JF_PORT) || 4174;
 
@@ -95,23 +96,34 @@ const lastGood = new Map(); // key → { body, ts }
 try {
   const raw = JSON.parse(fs.readFileSync(LG_FILE, 'utf8'));
   const now = Date.now();
-  for (const [k, v] of Object.entries(raw)) if (now - v.ts < LG_MAX_AGE_MS) lastGood.set(k, v);
+  // Entries are stored compressed ({ z, ts }); older files hold { body, ts }, which are still read.
+  for (const [k, v] of Object.entries(raw)) {
+    if (now - v.ts >= LG_MAX_AGE_MS) continue;
+    try { lastGood.set(k, { body: v.z ? zlib.gunzipSync(Buffer.from(v.z, 'base64')).toString() : v.body, ts: v.ts }); } catch {}
+  }
   console.log(`  ➜  Last-good fallback: ${lastGood.size} entries loaded`);
 } catch { /* none yet */ }
 let _lgTimer = null;
 function saveLastGoodNow() {
   try {
     const now = Date.now();
+    for (const [k, v] of lastGood) {
+      if (now - v.ts >= LG_MAX_AGE_MS) lastGood.delete(k);
+      else if (!v.z) v.z = zlib.gzipSync(v.body).toString('base64'); // compressed once per entry, not on every save
+    }
+    // The cap counts compressed size. If it is ever exceeded, copies that were refreshed most recently go first:
+    // those boards just answered, while an old copy belongs to a board that has stopped answering and is the one
+    // the fallback is for.
     let total = 0;
-    for (const [k, v] of lastGood) { if (now - v.ts >= LG_MAX_AGE_MS) lastGood.delete(k); else total += v.body.length; }
+    for (const v of lastGood.values()) total += v.z.length;
     if (total > LG_MAX_BYTES) {
-      for (const [k, v] of [...lastGood.entries()].sort((a, b) => a[1].ts - b[1].ts)) {
+      for (const [k, v] of [...lastGood.entries()].sort((a, b) => b[1].ts - a[1].ts)) {
         if (total <= LG_MAX_BYTES) break;
-        lastGood.delete(k); total -= v.body.length;
+        lastGood.delete(k); total -= v.z.length;
       }
     }
     const obj = {};
-    for (const [k, v] of lastGood) obj[k] = v;
+    for (const [k, v] of lastGood) obj[k] = { z: v.z, ts: v.ts };
     const tmp = LG_FILE + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(obj));
     fs.renameSync(tmp, LG_FILE);
