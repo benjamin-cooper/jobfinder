@@ -6032,7 +6032,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
     const rawSR = await _readBoards(_srFetch, {
       failed: _srFailed,
       request: ([, companyId]) => _srPage(companyId, 0),
-      read: async (r, [name, companyId]) => {
+      read: async (r, [name, companyId, ind]) => {
         _srOk++;
         const d = await r.json();
         const jobs = d.content || [];
@@ -6058,6 +6058,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
             _srCompanyId: companyId, _srPostingId: j.id,
             description: '', salary_min: null, salary_max: null, salary_note: null,
             posted_at: j.releasedDate || null,
+            _slugIndustry: ind || null,
           }));
       },
     });
@@ -6778,8 +6779,8 @@ async function runSearch(dryRun = false, atsOnly = false) {
       else if (/junior|jr\b|associate|entry|intern(?:ship)?\b/.test(t)) score_seniority = 4;
       // Location — remote or Greater Boston only; any other specific city = 0
       const loc = (j.location || '').toLowerCase();
-      if (/remote.*(est|eastern(?!\s*europe)|us.?only|us-only)/.test(loc)) score_location = 35; // remote EST — perfect (excludes "Eastern European")
-      else if (/remote/.test(loc)) score_location = 30; // remote, assumed fine
+      // First-pass value only; normalizeJobScore sets the real location score.
+      if (/remote/.test(loc)) score_location = 30;
       // Boston: can't distinguish hybrid vs in-office at this stage; normalizeJobScore will correct it.
       // Use 24 (midpoint of 22 in-office / 26 hybrid) as a reasonable pre-sort value.
       else if (getHomeRe().test(loc)) score_location = 24;
