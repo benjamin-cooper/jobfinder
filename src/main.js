@@ -481,6 +481,34 @@ function addSuggestedTitles() {
   document.getElementById('titleFinderResults').innerHTML = `<span class="opt-muted">Added ${strong.length + good.length} title${strong.length + good.length === 1 ? '' : 's'} to your role filter and search profile. Your next scan picks them up.</span>`;
   renderAddedTitles(); _rescoreAll();
 }
+// Titles typed in by hand. They join the "strong" list, the same one a ticked strong suggestion joins.
+function addTypedTitles() {
+  const input = document.getElementById('addTitleInput'), msg = document.getElementById('addTitleMsg');
+  if (!input || !msg) return;
+  const typed = input.value.split(/[,;\n]/).map(t => t.trim().toLowerCase().replace(/\s+/g, ' ')).filter(Boolean);
+  if (!typed.length) { msg.textContent = 'Type a job title, like "human data architect". Separate several with commas.'; return; }
+  const a = getAddedTitles();
+  const have = new Set([...a.strong, ...a.good]);
+  const added = [], already = [], tooGeneral = [];
+  for (const t of typed) {
+    if (have.has(t) || added.includes(t)) already.push(t);
+    else if (t.length < 4 || t.length > 60 || _GENERIC_PHRASE.test(t)) tooGeneral.push(t);
+    else added.push(t);
+  }
+  if (added.length) {
+    a.strong = [...a.strong, ...added];
+    localStorage.setItem('jf_added_titles', JSON.stringify(a));
+    _updateProfileTitles(added, [], true);
+    renderAddedTitles(); _rescoreAll();
+    input.value = '';
+  }
+  msg.textContent = [
+    added.length ? `Added: ${added.join(', ')}.` : '',
+    already.length ? `Already in your list: ${already.join(', ')}.` : '',
+    tooGeneral.length ? `Too general to add: ${tooGeneral.join(', ')}. Use the full title, like "data quality analyst".` : '',
+  ].filter(Boolean).join(' ');
+}
+window.addTypedTitles = addTypedTitles;
 window.findMissingTitles = findMissingTitles;
 window.addSuggestedTitles = addSuggestedTitles;
 window.removeAddedTitle = removeAddedTitle;

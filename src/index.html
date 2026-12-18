@@ -168,6 +168,12 @@
           <button id="titleFinderBtn" onclick="findMissingTitles()" class="btn-util">Find titles I'm missing</button>
         </div>
         <div class="opt-muted">Each scan skips jobs whose titles don't match your role filter. Claude reads the titles your last scan skipped, compares them with your search profile, and suggests ones that fit under names you might not search for. Titles you tick are added to your role filter and to your profile's title lists. Uses your API key: a few cents a run.</div>
+        <div class="opt-muted" style="margin-top:14px;">Or add a title yourself. Jobs with these words in the title are kept from your next scan. Separate several with commas. No Claude call.</div>
+        <div class="ind-add">
+          <input id="addTitleInput" type="text" placeholder="e.g. human data architect, analytics engineer" aria-label="Job title to add" style="flex:1;min-width:200px;" onkeydown="if(event.key==='Enter')addTypedTitles()">
+          <button class="ind-add-btn" onclick="addTypedTitles()">+ Add</button>
+        </div>
+        <div id="addTitleMsg" class="opt-muted" style="margin-top:6px;" aria-live="polite"></div>
         <div id="titleFinderResults" style="margin-top:10px;"></div>
         <div id="addedTitlesList"></div>
       </div>
