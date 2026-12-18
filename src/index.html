@@ -33,6 +33,14 @@
     <p class="header-status" id="scanStatus"></p>
     <p class="header-sub" id="updateNotice" hidden>A newer version of Job Finder is available. To update, run the install command again in Terminal or PowerShell. Your settings and saved jobs are kept. <button class="btn-small" onclick="copyUpdateCommand(this)">Copy command</button></p>
     <p class="header-sub" id="headerSub">Set up your profile to get started. <button class="link-btn" onclick="openSettings()">Change</button></p>
+    <div class="mode-switch" id="modeSwitch" hidden>
+      <span class="mode-switch-label" id="modeSwitchLabel">Score jobs against your</span>
+      <div class="mode-seg" role="group" aria-labelledby="modeSwitchLabel">
+        <button type="button" id="modeFocusedBtn" data-mode="focused" onclick="setResumeMode('focused')">Focused resume</button>
+        <button type="button" id="modeBroadBtn" data-mode="broad" onclick="setResumeMode('broad')">Broad resume</button>
+      </div>
+      <span class="mode-switch-hint" id="modeSwitchHint"></span>
+    </div>
     <div class="scan-actions">
       <button class="btn-primary" id="atsScanBtn" onclick="runSearch(false, true)" title="Reads every tracked company's job board and scores new jobs">Scan now</button>
       <button class="btn-outline" id="goBtn" onclick="runSearch(false)" title="Also asks Claude to search the web for jobs at companies you don't track yet. Costs about 50 cents.">Also search the web</button>
@@ -136,9 +144,9 @@
     <div class="config-body" id="cfgProfile">
       <div class="field">
         <div class="resume-toggle">
-          <span class="auto-label" style="align-self:center;margin-right:4px;">Mode:</span>
-          <button class="resume-tab active" onclick="setResumeMode('focused', this)">Focused</button>
-          <button class="resume-tab" onclick="setResumeMode('broad', this)">Broad (optional second version)</button>
+          <span class="auto-label" style="align-self:center;margin-right:4px;">Resume used for scoring:</span>
+          <button class="resume-tab active" data-mode="focused" onclick="setResumeMode('focused')">Focused</button>
+          <button class="resume-tab" data-mode="broad" onclick="setResumeMode('broad')">Broad (optional second version)</button>
         </div>
         <label id="resumeLabel">Focused resume: tailored to your target industries</label>
         <textarea id="resume" style="display:block" oninput="saveResumeEdits()"></textarea>

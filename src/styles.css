@@ -550,6 +550,15 @@
   .link-btn { border: none; background: none; padding: 0; font: inherit; color: var(--text); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--muted); }
   .header-status { font-size: 17px; color: var(--sub); margin-top: 12px; max-width: 36em; }
   .header .header-sub { font-size: 15px; margin-top: 4px; max-width: 46em; }
+  .mode-switch { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin-top: 16px; font-size: 15px; color: var(--sub); }
+  .mode-switch[hidden] { display: none; }
+  .mode-seg { display: inline-flex; border: 1.5px solid var(--border2); border-radius: 10px; overflow: hidden; }
+  .mode-seg button { font: inherit; font-size: 14px; font-weight: 600; padding: 5px 14px; border: none; background: transparent; color: var(--sub); cursor: pointer; }
+  .mode-seg button + button { border-left: 1.5px solid var(--border2); }
+  .mode-seg button:hover:not(.active) { color: var(--text); background: var(--surface); }
+  .mode-seg button.active { background: var(--accent); color: var(--accent-ink); }
+  .mode-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .mode-switch-hint { font-size: 14px; opacity: .8; }
   .scan-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 22px; }
   .btn-primary, .btn-outline { font: inherit; font-size: 15px; font-weight: 600; border-radius: 10px; padding: 9px 18px; cursor: pointer; white-space: nowrap; border: 1.5px solid var(--accent); }
   .btn-primary { background: var(--accent); color: var(--accent-ink); }

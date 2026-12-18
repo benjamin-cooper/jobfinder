@@ -1653,6 +1653,9 @@ function saveResumeEdits() {
   const broad = document.getElementById('resumeBroad');
   if (focused) localStorage.setItem('jf_resume_focused', focused.value);
   if (broad) localStorage.setItem('jf_resume_broad', broad.value);
+  // Clearing the broad resume while it is selected would leave nothing to score with, so go back to Focused.
+  if (broad && !broad.value.trim() && broad.style.display === 'block') { applyResumeMode('focused'); localStorage.setItem('jf_resume_mode', 'focused'); }
+  syncModeSwitch();
   const currentText = getActiveResume();
   // Warn if resume changed since last keyword analysis
   const storedHash = localStorage.getItem('jf_resume_hash');
@@ -1681,6 +1684,8 @@ function loadResumeEdits() {
   const b = broad || (TUNED && OWNER?.resumeBroad) || '';
   if (f) document.getElementById('resume').value = f;
   if (b) document.getElementById('resumeBroad').value = b;
+  // Restore the saved choice without re-analyzing anything; fall back to Focused if the broad resume is gone.
+  applyResumeMode(localStorage.getItem('jf_resume_mode') === 'broad' && b ? 'broad' : 'focused');
 }
 
 // ── Setup Wizard ──────────────────────────────────────────────────────────────
@@ -2332,9 +2337,9 @@ function stopSearch() {
 }
 
 // ── Config toggle ──────────────────────────────────────────────────────────
-function setResumeMode(mode, btn) {
-  document.querySelectorAll('.resume-tab').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
+// Which resume the scan scores against. Applying only switches what is shown; setResumeMode also remembers the choice.
+function applyResumeMode(mode) {
+  document.querySelectorAll('.resume-tab').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
   const focused = document.getElementById('resume');
   const broad = document.getElementById('resumeBroad');
   const label = document.getElementById('resumeLabel');
@@ -2347,8 +2352,27 @@ function setResumeMode(mode, btn) {
     broad.style.display = 'none';
     label.textContent = 'Focused resume: tailored to your target industries';
   }
+  syncModeSwitch();
+}
+function setResumeMode(mode) {
+  applyResumeMode(mode);
+  localStorage.setItem('jf_resume_mode', mode);
   renderFilterChips(); // reflect focused/broad in chip row
   checkResumeAnalysis(); // this mode's resume may not have been analyzed yet, or may be stale
+}
+// The front-page switch only appears once a second (broad) resume exists; without one there is nothing to choose.
+function syncModeSwitch() {
+  const wrap = document.getElementById('modeSwitch');
+  if (!wrap) return;
+  const hasBroad = !!document.getElementById('resumeBroad')?.value.trim();
+  wrap.hidden = !hasBroad;
+  const broad = document.getElementById('resumeBroad')?.style.display === 'block';
+  document.getElementById('modeFocusedBtn')?.classList.toggle('active', !broad);
+  document.getElementById('modeBroadBtn')?.classList.toggle('active', broad);
+  document.getElementById('modeFocusedBtn')?.setAttribute('aria-pressed', String(!broad));
+  document.getElementById('modeBroadBtn')?.setAttribute('aria-pressed', String(broad));
+  const hint = document.getElementById('modeSwitchHint');
+  if (hint) hint.textContent = broad ? 'Universal wording that fits any industry.' : 'Tailored to your target industries.';
 }
 
 function getActiveResume() {
