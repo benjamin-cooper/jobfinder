@@ -3,6 +3,8 @@
 // backward compatibility while we migrate. Future PRs can `import` from here.
 
 export let ghSlugs = [
+  // Added 2026-12-18: Elsevier's own Greenhouse board (identity-verified: Elsevier clinical content / AI-evaluation roles). Its main board is Workday.
+  ['Elsevier (RELX)','elsevier','Publishing & Media'],
   // Added 2026-11-19 (coverage sweep: AI eval/data, analytics tools, market research, sports tech) - identity-verified from job titles
   ['Sama','samainc','AI / ML'],['Haize Labs','haizelabs','AI / ML'],['Sigma Computing','sigmacomputing','Data & Analytics'],['Chartbeat','chartbeatinc','Publishing & Media'],
   ['Skillz','skillzinc','Gaming'],  // Moved off BambooHR, found on Greenhouse 2026-11-07

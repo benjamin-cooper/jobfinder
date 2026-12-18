@@ -136,7 +136,11 @@ function saveLastGood() {
 // Workday: every board is its own host but they share one rate limiter, and a scan used to send all ~100 boards'
 // requests at once (thousands of HTTP 429s). Requests now go through a small queue: a few at a time, a short gap
 // between starts, and when Workday answers 429 everything pauses for as long as it asks (Retry-After) before one retry.
+// If it keeps refusing (several 429s in a row with no success between), it is clearly blocking this connection, so
+// Workday is left alone for a while instead of waiting out every board in turn; the last good copies are served.
 const WD_CONCURRENCY = 3, WD_GAP_MS = 300, WD_PAUSE_DEFAULT_S = 20, WD_PAUSE_MAX_S = 120;
+const WD_STRIKES_MAX = 6, WD_REST_MS = 20 * 60 * 1000;
+let _wdStrikes = 0, _wdRestUntil = 0;
 const _wdQueue = [];
 let _wdActive = 0, _wdPausedUntil = 0, _wdNextStart = 0;
 function _wdPump() {
@@ -150,9 +154,16 @@ function _wdPump() {
 const _wdSlot = () => new Promise(resolve => { _wdQueue.push(resolve); _wdPump(); });
 async function _wdFetch(url, opts) {
   for (let attempt = 0; ; attempt++) {
+    if (Date.now() < _wdRestUntil) return new Response('', { status: 429 });
     const release = await _wdSlot();
+    if (Date.now() < _wdRestUntil) { release(); return new Response('', { status: 429 }); }
     let r;
     try { r = await fetch(url, opts); } finally { release(); }
+    if (r.status !== 429) _wdStrikes = 0;
+    else if (++_wdStrikes >= WD_STRIKES_MAX) {
+      _wdRestUntil = Date.now() + WD_REST_MS; _wdStrikes = 0;
+      console.log(`[workday] ${WD_STRIKES_MAX} refusals in a row — leaving Workday alone for ${WD_REST_MS / 60000} minutes`);
+    }
     if (r.status !== 429 || attempt >= 1) return r;
     const wait = Math.min(Math.max(+r.headers.get('retry-after') || WD_PAUSE_DEFAULT_S, 1), WD_PAUSE_MAX_S);
     _wdPausedUntil = Math.max(_wdPausedUntil, Date.now() + wait * 1000);
