@@ -171,7 +171,7 @@ async function _wdFetch(url, opts) {
   }
 }
 const LG_ROUTES = new Set(['workday', 'gh', 'lever', 'ashby', 'workable', 'breezy', 'bamboohr', 'eightfold', 'icims', 'jibe',
-  'successfactors', 'oracle', 'rippling', 'gem', 'pinpoint', 'rostr', 'himalayas']);
+  'successfactors', 'oracle', 'rippling', 'gem', 'pinpoint', 'jazzhr', 'ukg', 'rostr', 'himalayas']);
 
 // Persist whatever is pending when the service is stopped or restarted
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { saveProxyCacheNow(); saveLastGoodNow(); process.exit(0); });
@@ -901,6 +901,79 @@ async function handle(req, res) {
           type: /part/i.test(et) ? 'Part-time' : /contract|temp|intern|casual/i.test(et) ? 'Contract' : 'Full-time',
           department: (j.job && j.job.department && j.job.department.name) || '',
           description: _plain([j.description, j.key_responsibilities, j.skills_knowledge_expertise, j.benefits].join(' ')).slice(0, 9000) + (j.compensation_visible && j.compensation ? ' Compensation: ' + j.compensation : '') };
+      });
+    });
+    return;
+  }
+
+  // JazzHR — slug = subdomain, e.g. "storyteller" (https://storyteller.applytojob.com/apply). The list page has title, link
+  // and place; each posting's own page has the text, so the likeliest ones (by title) are read, at most 100.
+  if (url.pathname === '/proxy/jazzhr' && req.method === 'GET') {
+    await _atsRoute(req, res, 'jazzhr', async slug => {
+      if (!/^[a-z0-9][a-z0-9-]{0,60}$/i.test(slug || '')) return null;
+      const base = `https://${slug}.applytojob.com`;
+      const r = await fetch(`${base}/apply`, { redirect: 'manual', headers: { ..._ATS_UA, Accept: 'text/html' } });
+      if (r.status >= 300 && r.status < 400) { const e = new Error('JazzHR board not found'); e.status = 404; throw e; }
+      if (!r.ok) { const e = new Error(`JazzHR ${r.status}`); e.status = r.status === 404 ? 404 : 502; throw e; }
+      const html = await r.text(), list = [], seen = new Set();
+      for (const chunk of html.split(/<li class="list-group-item"/).slice(1)) {
+        const a = chunk.match(/<a[^>]+href="(https:\/\/[a-z0-9-]+\.applytojob\.com\/apply\/[^"]+)"[^>]*>\s*([^<]+?)\s*<\/a>/i);
+        if (!a || seen.has(a[1])) continue;
+        seen.add(a[1]);
+        const loc = chunk.match(/fa-map-marker'><\/i>\s*([^<]*)/i), dept = chunk.match(/fa-(?:sitemap|building)'><\/i>\s*([^<]*)/i);
+        list.push({ url: a[1], title: _decode(a[2]), location: loc ? _decode(loc[1]) : '', department: dept ? _decode(dept[1]) : '' });
+      }
+      const wanted = new RegExp(_ATS_TERMS.join('|').replace(/ /g, '.?'), 'i');
+      list.sort((a, b) => wanted.test(b.title) - wanted.test(a.title));
+      await _pool(list.slice(0, 100), 6, async j => {
+        const d = await fetch(j.url, { headers: { ..._ATS_UA, Accept: 'text/html' } });
+        if (!d.ok) return;
+        const page = await d.text(), at = page.indexOf('id="job-description"');
+        if (at > 0) j.description = _plain(page.slice(at, at + 30000)).slice(0, 9000);
+      });
+      return list.map(j => ({ title: j.title, url: j.url, location: j.location, type: /part.?time/i.test(j.title + ' ' + j.location) ? 'Part-time' : /contract|intern|temp/i.test(j.title) ? 'Contract' : 'Full-time',
+        department: j.department, posted_at: null, description: j.description || '' }));
+    });
+    return;
+  }
+
+  // UKG Pro Recruiting — slug = "TENANT/BOARD-GUID" from the board address, e.g.
+  // "GRA1017GRYT/ae441110-89bd-444d-8ad2-b76c7b9db7a9" (https://recruiting.ultipro.com/GRA1017GRYT/JobBoard/ae441110-…).
+  if (url.pathname === '/proxy/ukg' && req.method === 'GET') {
+    await _atsRoute(req, res, 'ukg', async slug => {
+      const m = /^([A-Za-z0-9]{3,24})\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(slug || '');
+      if (!m) return null;
+      const base = `https://recruiting.ultipro.com/${m[1]}/JobBoard/${m[2]}`;
+      const search = async (q, skip) => {
+        const r = await fetch(`${base}/JobBoardView/LoadSearchResults`, { method: 'POST', headers: { ..._ATS_UA, 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ opportunitySearch: { Top: 50, Skip: skip, QueryString: q, OrderBy: [{ Value: 'postedDateDesc', PropertyName: 'PostedDate', Ascending: false }],
+            Filters: [4, 5, 6].map(f => ({ t: 'TermsSearchFilterDto', fieldName: f, extra: null, values: [] })) },
+            matchCriteria: { PreferredJobs: [], Educations: [], LicenseAndCertifications: [], Skills: [], hasNoLicenses: false, SkippedSkills: [] } }) });
+        if (!r.ok) { const e = new Error(`UKG ${r.status}`); e.status = r.status === 404 ? 404 : 502; throw e; }
+        return r.json();
+      };
+      const byId = new Map(), add = list => (list || []).forEach(o => o && o.Id && o.Title && byId.set(o.Id, o));
+      const first = await search('', 0); add(first.opportunities);
+      const total = first.totalCount || 0;
+      for (let skip = 50; skip < Math.min(total, 300); skip += 50) add((await search('', skip)).opportunities);
+      // A big board is read through the searched kinds of work instead of its first 300 postings.
+      if (total > 300) await _pool(_ATS_TERMS, 5, async t => add((await search(t, 0)).opportunities));
+      const wanted = new RegExp(_ATS_TERMS.join('|').replace(/ /g, '.?'), 'i');
+      const list = [...byId.values()].sort((a, b) => wanted.test(b.Title) - wanted.test(a.Title));
+      const text = new Map();
+      await _pool(list.slice(0, 80), 6, async o => {
+        const d = await fetch(`${base}/OpportunityDetail?opportunityId=${o.Id}`, { headers: { ..._ATS_UA, Accept: 'text/html' } });
+        if (!d.ok) return;
+        const hit = /"Description":"((?:[^"\\]|\\.)*)"/.exec(await d.text());
+        if (hit) text.set(o.Id, _plain(JSON.parse('"' + hit[1] + '"')).slice(0, 9000));
+      });
+      return list.map(o => {
+        const l = (o.Locations && o.Locations[0]) || {}, a = l.Address || {};
+        const place = [a.City, a.State && (a.State.Code || a.State.Name)].filter(Boolean).join(', ');
+        return { title: o.Title, url: `${base}/OpportunityDetail?opportunityId=${o.Id}`,
+          location: o.JobLocationType === 2 ? (place ? `Remote - ${place}` : 'Remote') : o.JobLocationType === 3 ? `Hybrid - ${place}` : place,
+          type: o.FullTime === false || /part.?time/i.test(o.Title) ? 'Part-time' : 'Full-time', department: o.JobCategoryName || '',
+          posted_at: o.PostedDate || null, description: text.get(o.Id) || String(o.BriefDescription || '').slice(0, 2000) };
       });
     });
     return;

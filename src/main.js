@@ -25,6 +25,8 @@ import {
   ripplingSlugs   as _ripplingSlugsBase,
   gemSlugs        as _gemSlugsBase,
   pinpointSlugs   as _pinpointSlugsBase,
+  jazzhrSlugs     as _jazzhrSlugsBase,
+  ukgSlugs        as _ukgSlugsBase,
   recruiteeSlugs  as _recruiteeSlugsBase,
   srSlugs         as _srSlugsBase,
   personiSlugs    as _personiSlugsBase,
@@ -2129,7 +2131,7 @@ let _resumeKwsCache = null;      // lazily loaded, reset when localStorage chang
 // Keys stored on disk via local backend (no quota limits, survives browser clears)
 const DISK_KEYS = new Set(['jf_cache', 'jf_pool', 'jf_seen', 'jf_favs', 'jf_dismissed',
   'jf_applied', 'jf_status', 'jf_saved_details', 'jf_prev_urls', 'jf_dismiss_reasons',
-  'jf_scan_snapshot', 'jf_scan_snapshot_prev']);
+  'jf_scan_snapshot', 'jf_scan_snapshot_prev', 'jf_posting_watch', 'jf_dismiss_signals']);
 const _disk = {}; // memory mirror loaded at startup
 let _diskOk = false;
 
@@ -2156,7 +2158,9 @@ if (_tabs) _tabs.onmessage = async ({ data }) => {
   if (_scanRunning) return;
   if (data.k === 'jf_cache' && data.v?.jobs) {
     const minSal = parseInt(document.getElementById('minSal')?.value) || 140000;
+    setScoringContext(data.v.jobs);
     currentJobs = data.v.jobs.map(j => normalizeJobScore(j, minSal));
+    setScoringContext(null);
   }
   if (currentJobs.length) { updateTabCounts(); applyView(); }
 };
@@ -2238,6 +2242,7 @@ function saveDismissReason(url, reasonKey) {
 function dismiss(url, reasonKey) {
   const s = getSet(KEYS.dismissed); s.add(url); saveSet(KEYS.dismissed, s);
   saveDismissReason(url, reasonKey);
+  _recordDismissSignal(url, reasonKey);
   // Job data stays in cache/currentJobs — jobCard()/updateTabCounts() already hide anything
   // in the dismissed set, and "restore dismissed" only works if the data is still there.
   applyView();
@@ -2414,6 +2419,7 @@ function toggleCfg(id) {
   cfgOpen[id] = !cfgOpen[id];
   document.getElementById('cfg' + id.charAt(0).toUpperCase() + id.slice(1)).classList.toggle('open', cfgOpen[id]);
   document.getElementById('tog' + id.charAt(0).toUpperCase() + id.slice(1)).textContent = cfgOpen[id] ? 'Close' : 'Edit';
+  if (id === 'scoring' && cfgOpen[id]) renderLearnedRules();
 }
 
 // ── Theme ────────────────────────────────────────────────────────────────
@@ -2782,7 +2788,7 @@ function jobCard(j, minSal, idx, ctx) {
       ${j.score_flag && j.score_flag !== 'null' ? '<div class="jc-flag"><b>Gap:</b> ' + _toYou(j.score_flag) + '</div>' : ''}
     </div>
     <div class="jc-side">
-      ${sal ? `<div class="sal">${sal}</div>${belowMin ? '<div class="jc-below">Under your minimum</div>' : ''}` : `<div class="jc-nosal">Pay not listed</div><button class="jc-link" onclick="checkSalary(${idx}, '${_jsStr(url)}')">Check posting</button><span id="sal-check-${idx}" class="jc-salcheck"></span>`}
+      ${sal ? `<div class="sal">${sal}</div>${belowMin ? '<div class="jc-below">Under your minimum</div>' : ''}` : `<div class="jc-nosal">Pay not listed</div>${j.pay_guess_max ? `<div class="jc-payguess" title="Typical pay in ${j.pay_guess_n} of ${escapeHtml(j.company || 'this company')}'s other postings that list it. Not from this posting.">Likely ${fmtSal(j.pay_guess_min, j.pay_guess_max)}, from other ${escapeHtml(j.company || '')} postings</div>` : ''}<button class="jc-link" onclick="checkSalary(${idx}, '${_jsStr(url)}')">Check posting</button><span id="sal-check-${idx}" class="jc-salcheck"></span>`}
       ${_age ? `<div class="jc-age${_ageOld ? ' old' : ''}" title="${!isNaN(_postedTs) ? 'Posted ' + new Date(_postedTs).toLocaleDateString() : 'First seen ' + new Date(j.firstSeen).toLocaleDateString()}${_ageOld ? ': older postings are more likely to be closed' : ''}">${_age}</div>` : ''}
     </div>
     <div class="fit">${_fitHtml}
@@ -3039,7 +3045,12 @@ function toggleDismissReasons(idx) {
 function dismissJob(idx, reasonKey) {
   const el = document.getElementById('job-' + idx);
   const url = el ? el.getAttribute('data-url') : null;
-  if (url) { dismiss(url, reasonKey); markSeen(url); }
+  let _blocked = null;
+  if (url) {
+    const _co = (currentJobs.find(x => x.url === url) || {}).company;
+    dismiss(url, reasonKey); markSeen(url);
+    if (reasonKey === 'company' && _co) { _blocked = { co: _co, more: blockCompanyFromNowOn(_co) }; applyView(); }
+  }
   if (el) {
     el.style.transition = 'background 0.15s, opacity 0.35s, transform 0.35s';
     el.style.background = 'rgba(248,113,113,0.15)';
@@ -3050,7 +3061,8 @@ function dismissJob(idx, reasonKey) {
       setTimeout(() => el.remove(), 380);
     }, 150);
   }
-  showToast(reasonKey && DISMISS_REASONS[reasonKey] ? `Dismissed (${DISMISS_REASONS[reasonKey]})` : 'Dismissed, won\'t show again');
+  showToast(_blocked ? `${_blocked.co} is hidden from now on${_blocked.more ? ' (' + _blocked.more + ' more job' + (_blocked.more === 1 ? '' : 's') + ' removed)' : ''}. Undo it under Companies in Settings.`
+    : reasonKey && DISMISS_REASONS[reasonKey] ? `Dismissed (${DISMISS_REASONS[reasonKey]})` : 'Dismissed, won\'t show again');
   updateTabCounts();
 }
 
@@ -3122,8 +3134,8 @@ function renderSourceChips() {
   const wrap = document.getElementById('srcChips');
   if (!wrap) return;
   const listed = listedJobs();
-  const atsCt  = listed.filter(j => /Greenhouse|Lever|Ashby|Workable|Teamtailor|Recruitee|SmartRecruiters|Personio|Workday|BambooHR|Breezy|Eightfold|iCIMS|Jibe|SuccessFactors|Oracle|Rippling|Gem|Pinpoint|Remotive|RemoteOK|We Work Remotely|Himalayas|Hacker News|Rostr|Jobicy/i.test(j.source || '')).length;
-  const webCt  = listed.filter(j => !/Greenhouse|Lever|Ashby|Workable|Teamtailor|Recruitee|SmartRecruiters|Personio|Workday|BambooHR|Breezy|Eightfold|iCIMS|Jibe|SuccessFactors|Oracle|Rippling|Gem|Pinpoint|Remotive|RemoteOK|We Work Remotely|Himalayas|Hacker News|Rostr|Jobicy/i.test(j.source || '')).length;
+  const atsCt  = listed.filter(j => /Greenhouse|Lever|Ashby|Workable|Teamtailor|Recruitee|SmartRecruiters|Personio|Workday|BambooHR|Breezy|Eightfold|iCIMS|Jibe|SuccessFactors|Oracle|Rippling|Gem|Pinpoint|JazzHR|UKG|Remotive|RemoteOK|We Work Remotely|Himalayas|Hacker News|Rostr|Jobicy/i.test(j.source || '')).length;
+  const webCt  = listed.filter(j => !/Greenhouse|Lever|Ashby|Workable|Teamtailor|Recruitee|SmartRecruiters|Personio|Workday|BambooHR|Breezy|Eightfold|iCIMS|Jibe|SuccessFactors|Oracle|Rippling|Gem|Pinpoint|JazzHR|UKG|Remotive|RemoteOK|We Work Remotely|Himalayas|Hacker News|Rostr|Jobicy/i.test(j.source || '')).length;
   if ((!atsCt || !webCt) && activeSourceFilter === 'all') { wrap.innerHTML = ''; return; } // only worth showing when both kinds are present
   const chip = (id, label, ct) =>
     `<button class="src-chip${activeSourceFilter===id?' active':''}" onclick="setSourceFilter('${id}')">${label} ${ct}</button>`;
@@ -3284,6 +3296,30 @@ function statusSelectHtml(currentStatus, onchangeExpr) {
   </select>`;
 }
 
+// Pipeline watch: an application that is still in progress should not lose its posting without a word. After each scan,
+// a tracked job that is no longer listed, while its company's board is still being read, is marked as gone.
+// If the company shows no other board jobs, or the job was filtered rather than missing, nothing is claimed.
+const WATCH_STAGES = ['applied', 'phone_screen', 'interview', 'final_round'];
+function updatePostingWatch(jobs, dropped) {
+  try {
+    const statusMap = LS.get(KEYS.status) || {}, saved = LS.get(KEYS.savedDetails) || {};
+    const watch = LS.get('jf_posting_watch') || {}, now = Date.now();
+    const listed = new Set(jobs.map(j => j.url));
+    const filtered = new Set((dropped || []).map(j => j.url));
+    const boardCompanies = new Set(jobs.filter(j => _isBoardSource(j.source)).map(j => j.company));
+    for (const url of Object.keys(watch)) if (!(url in statusMap)) delete watch[url];
+    for (const [url, d] of Object.entries(statusMap)) {
+      if (!WATCH_STAGES.includes(typeof d === 'string' ? d : d?.status)) { delete watch[url]; continue; }
+      if (listed.has(url)) { watch[url] = { lastSeen: now }; continue; }
+      if (filtered.has(url)) continue;
+      const company = (saved[url] || {}).company;
+      if (!company || !boardCompanies.has(company)) continue;
+      watch[url] = { ...watch[url], missingSince: watch[url]?.missingSince || now };
+    }
+    LS.set('jf_posting_watch', watch);
+  } catch (e) { console.warn('posting watch failed', e); }
+}
+
 function renderTracker() {
   const statusMap = LS.get(KEYS.status) || {};
   const savedDetails = LS.get(KEYS.savedDetails) || {};
@@ -3298,7 +3334,10 @@ function renderTracker() {
     const d = getStatusData(url) || {};
     return { title: '', company: '', score: 0, ...job, url, _status: d.status || statusMap[url], _statusData: d };
   });
+  const watch = LS.get('jf_posting_watch') || {};
+  const goneCount = trackedUrls.filter(u => watch[u]?.missingSince && WATCH_STAGES.includes(getStatus(u))).length;
   let html = '<div class="tracker-wrap">';
+  if (goneCount) html += `<div class="tracker-notice">${goneCount === 1 ? 'One application' : goneCount + ' applications'} no longer ${goneCount === 1 ? 'appears' : 'appear'} on the company's job board. That usually means the role was filled or paused. Your saved copy of the posting is under the row, for interview prep.</div>`;
   TRACKER_STAGES.forEach(stage => {
     const jobs = trackedJobs.filter(j => j._status === stage.key).sort((a, b) => (b.score || 0) - (a.score || 0));
     if (!jobs.length) return;
@@ -3312,14 +3351,18 @@ function renderTracker() {
       const d = j._statusData || {};
       const detailId = `tdet-${stage.key}-${rowIdx}`;
       const safeUrl = _jsStr(j.url);
+      const gone = WATCH_STAGES.includes(stage.key) ? watch[j.url]?.missingSince : 0;
+      const goneHtml = gone ? `<span class="tracker-gone" title="Not on the company's job board in your scan of ${escapeHtml(new Date(gone).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}, while its other jobs were.">posting gone</span>` : '';
+      const copyHtml = gone && j.description ? `<details class="tracker-copy" open><summary>Saved copy of the posting</summary><div>${escapeHtml(j.description)}</div></details>` : '';
       html += `<div class="tracker-row">
         <div class="tracker-title" title="${escapeHtml(j.title || '')}">${escapeHtml(j.title || j.url)}</div>
         <div class="tracker-co" title="${escapeHtml(j.company || '')}">${escapeHtml(j.company) || '—'}</div>
         <div class="tracker-score">${j.score || ''}</div>
-        ${linkHtml}
+        ${goneHtml}${linkHtml}
         ${statusSelectHtml(stage.key, `changeStatusTracker('${safeUrl}', this.value)`)}
         <button class="tracker-expand" onclick="document.getElementById('${detailId}').classList.toggle('open');this.textContent=document.getElementById('${detailId}').classList.contains('open')?'▴':'▾'">▾</button>
       </div>
+      ${copyHtml}
       <div class="tracker-detail" id="${detailId}">
         <div class="tracker-detail-grid">
           <div class="tracker-field">
@@ -3408,7 +3451,7 @@ function isAggregatorBoardUrl(url) {
 
 // Detect search-result / listing pages vs actual job-posting URLs. Module-level (was local to
 // runSearch) so loadCache can purge already-cached junk with the same rules, no rescan needed.
-const KNOWN_ATS_RE = /rippling\.com|jobs\.gem\.com|pinpointhq\.com|greenhouse\.io|lever\.co|ashbyhq\.com|workday\.com|icims\.com|taleo\.com|bamboohr\.com|smartrecruiters\.com|jobvite\.com|wellfound\.com|amazon\.jobs/i;
+const KNOWN_ATS_RE = /rippling\.com|jobs\.gem\.com|pinpointhq\.com|applytojob\.com|ultipro\.com|greenhouse\.io|lever\.co|ashbyhq\.com|workday\.com|icims\.com|taleo\.com|bamboohr\.com|smartrecruiters\.com|jobvite\.com|wellfound\.com|amazon\.jobs/i;
 // A company's whole job board on a hosted ATS (e.g. ats.rippling.com/quavo-inc/jobs), not one posting.
 // Web search sometimes returns these as if they were the job; the bare-/jobs rule in isSearchUrl
 // missed them because the company slug sits in front of /jobs.
@@ -3424,7 +3467,8 @@ function isAtsBoardIndex(url) {
     if (h === 'jobs.lever.co' || h === 'jobs.eu.lever.co' || h === 'jobs.ashbyhq.com' || h === 'jobs.gem.com' || h === 'jobs.smartrecruiters.com') return seg.length <= 1;
     if (h === 'apply.workable.com') return seg.length <= 1 || (seg.length === 2 && seg[1] === 'jobs');
     if (/\.myworkdayjobs\.com$/.test(h)) return !seg.includes('job');
-    if (/\.(bamboohr\.com|breezy\.hr|recruitee\.com|teamtailor\.com|pinpointhq\.com|jobs\.personio\.(de|com))$/.test(h)) return seg.length === 0 || (seg.length === 1 && /^(careers|jobs|postings|en)$/.test(seg[0]));
+    if (h === 'recruiting.ultipro.com') return !seg.includes('opportunitydetail');
+    if (/\.(bamboohr\.com|breezy\.hr|recruitee\.com|teamtailor\.com|pinpointhq\.com|applytojob\.com|jobs\.personio\.(de|com))$/.test(h)) return seg.length === 0 || (seg.length === 1 && /^(careers|jobs|postings|en|apply)$/.test(seg[0]));
   } catch {}
   return false;
 }
@@ -3749,6 +3793,7 @@ async function checkDeadLinks(jobs, signal) {
 }
 
 function renderJobs(jobs, minSal, filteredOut = []) {
+  _ctxJobs = null; _ctx = null;
   droppedJobs = filteredOut;
   // Strip any residual HTML from all fields injected raw into card template — defensive catch-all.
   // why and description are always stripped unconditionally (no detection guard) to guarantee
@@ -4599,6 +4644,99 @@ function _unexplainedLocRestriction(j) {
   return !!j._haikuLocRestricted && !j._locContradicted && !j._locStale && _isCleanRemoteUS(j.location) && !_LOC_NOTE_RE.test(String(j.score_flag || ''));
 }
 
+// ── What the app learns from your dismissals, and what companies pay ───────────────────────────────────
+// Dismissing with a reason leaves a signal. Two similar dismissals with the same reason start ranking that kind lower.
+// Pay seen at a company's other postings stands in when a posting hides its salary.
+const _levelOf = t => /\b(intern|junior|jr\.?|associate|entry|assistant|coordinator)\b/i.test(t) ? 'junior'
+  : /\b(vp|vice president|chief|head of|svp|evp|director)\b/i.test(t) ? 'executive'
+  : /\b(principal|staff|distinguished|fellow)\b/i.test(t) ? 'principal'
+  : /\b(senior|sr\.?|lead)\b/i.test(t) ? 'senior' : 'mid';
+const _titleKey = t => _normSkipTitle(String(t || '')).split(/[,–—-]/)[0].replace(/\s+/g, ' ').trim();
+let _ctx = null, _ctxJobs = null;
+// A scan passes the jobs it is scoring, so their pay counts too. Otherwise the saved results are used.
+function setScoringContext(jobs) { _ctxJobs = jobs; _ctx = null; }
+const _dismissSignals = () => LS.get('jf_dismiss_signals') || [];
+function _scoringCtx() {
+  const src = _ctxJobs || (typeof currentJobs !== 'undefined' && currentJobs) || [];
+  const signals = _dismissSignals();
+  if (_ctx && _ctx.src === src && _ctx.nSignals === signals.length) return _ctx;
+  const counts = { fit: new Map(), level: new Map(), comp: new Map() };
+  const bump = (m, k) => { if (k) m.set(k, (m.get(k) || 0) + 1); };
+  for (const s of signals) {
+    if (s.r === 'fit') bump(counts.fit, s.tk);
+    else if (s.r === 'seniority') bump(counts.level, s.lv === 'mid' ? '' : s.lv);
+    else if (s.r === 'comp') bump(counts.comp, s.co);
+  }
+  const pay = new Map();
+  for (const j of src) {
+    if (!(j.salary_max > 0) || !j.company) continue;
+    const k = j.company.toLowerCase();
+    if (!pay.has(k)) pay.set(k, []);
+    pay.get(k).push([j.salary_min || j.salary_max, j.salary_max]);
+  }
+  return (_ctx = { src, counts, pay, nSignals: signals.length });
+}
+// The typical posted range at this company, from at least two of its other postings.
+function _payGuess(j) {
+  const list = _scoringCtx().pay.get((j.company || '').toLowerCase());
+  if (!list || list.length < 2) return null;
+  const med = a => [...a].sort((x, y) => x - y)[(a.length - 1) >> 1]; // the lower middle, so a guess errs low
+  return { min: med(list.map(p => p[0])), max: med(list.map(p => p[1])), n: list.length };
+}
+const LEARN_FIT = [12, 18], LEARN_LEVEL = 10, LEARN_COMP = 10, LEARN_CAP = 20;
+function learnedAdjustment(j) {
+  const { counts } = _scoringCtx();
+  if (!counts.fit.size && !counts.level.size && !counts.comp.size) return { pts: 0, why: '' };
+  let pts = 0; const why = [];
+  const nFit = counts.fit.get(_titleKey(j.title));
+  if (nFit >= 2) { pts += nFit >= 3 ? LEARN_FIT[1] : LEARN_FIT[0]; why.push('similar title dismissed'); }
+  const lv = _levelOf(j.title || '');
+  if (lv !== 'mid' && counts.level.get(lv) >= 2) { pts += LEARN_LEVEL; why.push(lv + ' level dismissed'); }
+  if (counts.comp.get((j.company || '').toLowerCase()) >= 2 && !(j.salary_max > 0)) { pts += LEARN_COMP; why.push('low pay dismissed here'); }
+  return { pts: -Math.min(pts, LEARN_CAP), why: why.join(', ') };
+}
+function _recordDismissSignal(url, reasonKey) {
+  const j = (typeof currentJobs !== 'undefined' && currentJobs || []).find(x => x.url === url);
+  if (!j || !reasonKey) return;
+  const sigs = _dismissSignals();
+  sigs.push({ r: reasonKey, co: (j.company || '').toLowerCase(), tk: _titleKey(j.title), lv: _levelOf(j.title || ''), ts: Date.now() });
+  LS.set('jf_dismiss_signals', sigs.slice(-300));
+  _ctx = null;
+}
+// "Not this company" means every job there, now and in later scans: it joins the blocked-companies list.
+function blockCompanyFromNowOn(name) {
+  const co = String(name || '').trim(); if (!co) return 0;
+  const raw = localStorage.getItem('jf_blocked_companies') || '';
+  if (!raw.split('\n').some(s => s.trim().toLowerCase() === co.toLowerCase())) {
+    const v = (raw.replace(/\s*$/, '') ? raw.replace(/\s*$/, '') + '\n' : '') + co;
+    localStorage.setItem('jf_blocked_companies', v);
+    const el = document.getElementById('blockedCompanies'); if (el) el.value = v;
+  }
+  const dismissed = getSet(KEYS.dismissed); let n = 0;
+  for (const x of currentJobs) {
+    if (x.url && (x.company || '').toLowerCase() === co.toLowerCase() && !dismissed.has(x.url) && !getStatus(x.url)) { dismissed.add(x.url); n++; }
+  }
+  saveSet(KEYS.dismissed, dismissed);
+  return n;
+}
+const _LEVEL_NAMES = { junior: 'Junior', senior: 'Senior', principal: 'Principal / Staff', executive: 'Director and above' };
+function renderLearnedRules() {
+  const el = document.getElementById('learnedRules'); if (!el) return;
+  const { counts } = _scoringCtx(), rows = [];
+  counts.fit.forEach((n, k) => { if (n >= 2) rows.push(['fit', k, `Titles like "${k}": −${n >= 3 ? LEARN_FIT[1] : LEARN_FIT[0]} (dismissed ${n} times as not a fit)`]); });
+  counts.level.forEach((n, k) => { if (n >= 2) rows.push(['level', k, `${_LEVEL_NAMES[k] || k} roles: −${LEARN_LEVEL} (dismissed ${n} times as the wrong level)`]); });
+  counts.comp.forEach((n, k) => { if (n >= 2) rows.push(['comp', k, `${k}, when pay isn't listed: −${LEARN_COMP} (dismissed ${n} times for low pay)`]); });
+  el.innerHTML = rows.length
+    ? rows.map(([kind, key, text]) => `<div class="learned-row"><span>${_escH(text)}</span><button class="btn-util" onclick="forgetLearned('${_jsStr(kind)}','${_jsStr(key)}')">Forget</button></div>`).join('')
+    : '<div class="opt-muted">Nothing yet. After you dismiss two similar jobs for the same reason, similar jobs rank lower.</div>';
+}
+function forgetLearned(kind, key) {
+  const reason = { fit: 'fit', level: 'seniority', comp: 'comp' }[kind], field = { fit: 'tk', level: 'lv', comp: 'co' }[kind];
+  LS.set('jf_dismiss_signals', _dismissSignals().filter(s => !(s.r === reason && s[field] === key)));
+  _ctx = null; renderLearnedRules(); _rescoreAll();
+}
+window.forgetLearned = forgetLearned;
+
 function normalizeJobScore(j, minSal) {
   const t = (j.title || '').toLowerCase();
   // Re-derive role fit and skills from title so regex changes take effect on cached jobs
@@ -4736,6 +4874,7 @@ function normalizeJobScore(j, minSal) {
     const _b = parseSalaryFromText(j.description);
     if (_b.salary_max && _b.salary_max > salMax) { salMin = _b.salary_min; salMax = _b.salary_max; }
   }
+  const _guess = (!salMin && !salMax) ? _payGuess(j) : null;
   // Only hard-zero when salary is clearly below minimum (85% threshold gives some wiggle room —
   // a job at $120k with equity/bonus could still meet $140k total comp).
   // No-salary-listed is always better than a clearly-too-low stated salary.
@@ -4744,7 +4883,15 @@ function normalizeJobScore(j, minSal) {
   else if (salMin >= minSal) sSalary2 = 15;
   else if (salMax >= minSal) sSalary2 = 12;
   else if (salMax > 0 && salMax < minSal) sSalary2 = 3; // stated but below min — below no-salary fallback
-  else if (!salMin && !salMax) sSalary2 = company_tier === 'tier1' ? 10 : company_tier === 'tier2' ? 8 : 3;
+  else if (!salMin && !salMax) {
+    sSalary2 = company_tier === 'tier1' ? 10 : company_tier === 'tier2' ? 8 : 3;
+    // Not posted: the company's other postings say what it likely pays.
+    if (_guess) {
+      if (_guess.max >= minSal * 1.2) sSalary2 = Math.max(sSalary2, 12);
+      else if (_guess.max >= minSal) sSalary2 = Math.max(sSalary2, 10);
+      else if (_guess.max < minSal * SALARY_FLOOR_FRACTION) sSalary2 = 1;
+    }
+  }
   // Stale penalty / freshness bonus
   let stalePenalty = 0;
   let freshnessBonus = 0;
@@ -4907,6 +5054,8 @@ function normalizeJobScore(j, minSal) {
   if (_codeReq === 'strong') normalized = Math.min(normalized, 45);
   else if (_codeReq === 'some') normalized = Math.max(0, normalized - 8);
   if (oldPenalty) { normalized = Math.max(0, normalized - oldPenalty); stalePenalty = oldPenalty; }
+  const _learned = learnedAdjustment(j);
+  if (_learned.pts) normalized = Math.max(0, normalized + _learned.pts);
   const _CODE_FLAG = 'Requires strong Python/R coding (per posting)';
   const _flagWithCode = (_codeReq === 'strong' && !(j.score_flag || '').includes(_CODE_FLAG))
     ? (j.score_flag && j.score_flag !== 'null' ? j.score_flag + ' · ' : '') + _CODE_FLAG
@@ -4923,12 +5072,14 @@ function normalizeJobScore(j, minSal) {
   const _indEffLabel = sIndustry2eff < sIndustry2 ? `→${sIndustry2eff}` : '';
   _parts.push(`Industry ${sIndustry2}/20${_indEffLabel}${_indLabel}`);
   _parts.push(`Skills ${sSkills2}/20`);
-  if (sSalary2 >= 12) _parts.push(`Salary ✓ ${sSalary2}/18`);
-  else _parts.push(`Salary ${sSalary2}/18`);
+  const _estLabel = _guess ? ` est. ~$${Math.round(_guess.max / 1000)}k` : '';
+  if (sSalary2 >= 12) _parts.push(`Salary ✓${_estLabel} ${sSalary2}/18`);
+  else _parts.push(`Salary${_estLabel} ${sSalary2}/18`);
   if (stalePenalty > 0) _parts.push(`Stale −${stalePenalty}`);
   if (freshnessBonus > 0) _parts.push(`Fresh +${freshnessBonus}`);
   if (descBonus > 0) _parts.push(`Desc +${descBonus}`);
   else if (descBonus < 0) _parts.push(`Desc ${descBonus}`);
+  if (_learned.pts) _parts.push(`Learned ${_learned.pts} (${_learned.why})`);
   const computedScoreReason = (j._deadLink === true ? '✕ Confirmed dead/closed — ' : '')
     + (_neverAiScored ? '⚠ Not yet AI-verified (keyword match only) — ' : '')
     + (_pmExpReq ? '⚠ Requires PM experience — ' : '')
@@ -4969,7 +5120,7 @@ function normalizeJobScore(j, minSal) {
   // would display forever, uncorrected on every reload, and never match the fixed set of industry
   // filter chips. Found via a real example: "Mobile Content & Strategy Operations" @ ElevenLabs
   // showing "AI/audio" as its own one-off category alongside the real "AI / ML".
-  return { ...j, ...salWriteback, score_role: sRole2, score_skills: sSkills2, score_seniority: sSeniority2, score_location: sLoc, score_salary: sSalary2, score_industry: sIndustry2, industry: indFromRe.label, company_tier, industry_penalty: industryPenalty, stale_penalty: stalePenalty, freshness_bonus: freshnessBonus, score_desc_bonus: descBonus, score: normalized, score_flag: _flagWithCode, score_reason: finalScoreReason, score_reason_prev: prevScoreReasonForDiff };
+  return { ...j, ...salWriteback, score_role: sRole2, score_skills: sSkills2, score_seniority: sSeniority2, score_location: sLoc, score_salary: sSalary2, score_industry: sIndustry2, industry: indFromRe.label, company_tier, industry_penalty: industryPenalty, stale_penalty: stalePenalty, freshness_bonus: freshnessBonus, score_desc_bonus: descBonus, pay_guess_min: _guess?.min || null, pay_guess_max: _guess?.max || null, pay_guess_n: _guess?.n || null, score: normalized, score_flag: _flagWithCode, score_reason: finalScoreReason, score_reason_prev: prevScoreReasonForDiff };
 }
 
 function loadCache() {
@@ -5070,6 +5221,7 @@ function loadCache() {
   // Confirmed-closed postings (404/410 or bounced back to the board) sat at score 0 at the bottom of the list
   // forever. Drop them, unless you saved, applied to or are tracking the job.
   const _keepClosed = new Set([...getSet(KEYS.favs), ...getSet(KEYS.applied), ...Object.keys(LS.get(KEYS.status) || {})]);
+  setScoringContext(cached.jobs);
   currentJobs = cached.jobs.map(j => normalizeJobScore(j, minSal))
     .filter(j => {
       if (j._deadLink === true && !_keepClosed.has(j.url)) return false;
@@ -5106,6 +5258,7 @@ function loadCache() {
       if (!empTypeAllowsJob(j)) return false; // contract/part-time jobs already saved before the type check learned the posting's wording
       return true;
     });
+  setScoringContext(null);
   // Pre-warm AI caches from stored results so the next ATS scan skips re-scoring jobs already seen.
   // Pass haikuCacheForLoc (already loaded above) to avoid a redundant LS read inside _prewarmAICaches.
   _prewarmAICaches(cached.jobs, typeof haikuCacheForLoc !== 'undefined' ? haikuCacheForLoc : null);
@@ -5407,6 +5560,8 @@ let oracleSlugs     = [..._oracleSlugsBase];
 let ripplingSlugs   = [..._ripplingSlugsBase];
 let gemSlugs        = [..._gemSlugsBase];
 let pinpointSlugs   = [..._pinpointSlugsBase];
+let jazzhrSlugs     = [..._jazzhrSlugsBase];
+let ukgSlugs        = [..._ukgSlugsBase];
 let recruiteeSlugs  = [..._recruiteeSlugsBase];
 let srSlugs         = [..._srSlugsBase];
 let personiSlugs    = [..._personiSlugsBase];
@@ -5427,6 +5582,8 @@ const GENERIC_ATS = [
   { key: 'rippling', label: 'Rippling', proxy: 'rippling', getSlugs: () => ripplingSlugs },
   { key: 'gem', label: 'Gem', proxy: 'gem', getSlugs: () => gemSlugs },
   { key: 'pinpoint', label: 'Pinpoint', proxy: 'pinpoint', getSlugs: () => pinpointSlugs },
+  { key: 'jazzhr', label: 'JazzHR', proxy: 'jazzhr', getSlugs: () => jazzhrSlugs },
+  { key: 'ukg', label: 'UKG', proxy: 'ukg', getSlugs: () => ukgSlugs },
 ];
 
 // ── Main search ────────────────────────────────────────────────────────────
@@ -5678,7 +5835,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
   // Breezy HR URLs, not the far more common Greenhouse/Lever/Ashby. A company AI search finds once
   // has no guarantee of being found again next scan; only the tracked slug list is reliable. This
   // closes both gaps: broader URL patterns, and a mining pass on AI-search results too (see below).
-  const _atsDiscovered = { bamboohr: new Map(), breezyhr: new Map(), gh: new Map(), lever: new Map(), ashby: new Map(), rippling: new Map(), gem: new Map(), pinpoint: new Map() };
+  const _atsDiscovered = { bamboohr: new Map(), breezyhr: new Map(), gh: new Map(), lever: new Map(), ashby: new Map(), rippling: new Map(), gem: new Map(), pinpoint: new Map(), jazzhr: new Map(), ukg: new Map() };
   // Boards whose slug doesn't match the company the search result was attributed to are usually staffing/recruiting agencies
   // posting for clients (lindawernerassociates -> "Facebook/Meta"). Track them, but label them as the board they are, not the
   // client — otherwise every job on the board is mislabelled with one company's name.
@@ -5712,6 +5869,11 @@ async function runSearch(dryRun = false, atsOnly = false) {
       if (!_atsDiscovered.gem.has(m[1])) _discover('gem', m[1], company);
     for (const m of text.matchAll(/https?:\/\/([a-z0-9][a-z0-9-]{0,60})\.pinpointhq\.com\//gi))
       if (!['www', 'workwithus', 'trends', 'help'].includes(m[1]) && !_atsDiscovered.pinpoint.has(m[1])) _discover('pinpoint', m[1], company);
+    for (const m of text.matchAll(/https?:\/\/([a-z0-9][a-z0-9-]{0,60})\.applytojob\.com\//gi))
+      if (!['www', 'app', 'jobs', 'help'].includes(m[1].toLowerCase()) && !_atsDiscovered.jazzhr.has(m[1])) _discover('jazzhr', m[1], company);
+    // A UKG board is named by tenant and board id, which says nothing about the company, so it is only kept with a company name.
+    for (const m of text.matchAll(/https?:\/\/recruiting\.ultipro\.com\/([A-Za-z0-9]{3,24})\/JobBoard\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/gi))
+      if (company && company !== 'Unknown' && !_atsDiscovered.ukg.has(m[1] + '/' + m[2])) _atsDiscovered.ukg.set(m[1] + '/' + m[2], company);
   }
 
   // ── Direct ATS fetch (Greenhouse, Lever, Remotive) ──────────────────────
@@ -6776,14 +6938,14 @@ async function runSearch(dryRun = false, atsOnly = false) {
       if (!_custom.gh) _custom.gh = [];
       if (!_custom.lever) _custom.lever = [];
       if (!_custom.ashby) _custom.ashby = [];
-      for (const k of ['rippling', 'gem', 'pinpoint']) if (!_custom[k]) _custom[k] = [];
+      for (const k of ['rippling', 'gem', 'pinpoint', 'jazzhr', 'ukg']) if (!_custom[k]) _custom[k] = [];
       const _knownBhr = new Set([...bamboohrSlugs.map(([,s])=>s), ..._custom.bamboohr.map(([,s])=>s)]);
       const _knownBzy = new Set([...breezyhrSlugs.map(([,s])=>s), ..._custom.breezyhr.map(([,s])=>s)]);
       const _knownGh = new Set([...ghSlugs.map(([,s])=>s), ..._custom.gh.map(([,s])=>s)]);
       const _knownLev = new Set([...levSlugs.map(([,s])=>s), ..._custom.lever.map(([,s])=>s)]);
       const _knownAshby = new Set([...ashbySlugs.map(([,s])=>s), ..._custom.ashby.map(([,s])=>s)]);
-      const _newDiscovered = { bamboohr: [], breezyhr: [], gh: [], lever: [], ashby: [], rippling: [], gem: [], pinpoint: [] };
-      for (const [k, base] of [['rippling', ripplingSlugs], ['gem', gemSlugs], ['pinpoint', pinpointSlugs]]) {
+      const _newDiscovered = { bamboohr: [], breezyhr: [], gh: [], lever: [], ashby: [], rippling: [], gem: [], pinpoint: [], jazzhr: [], ukg: [] };
+      for (const [k, base] of [['rippling', ripplingSlugs], ['gem', gemSlugs], ['pinpoint', pinpointSlugs], ['jazzhr', jazzhrSlugs], ['ukg', ukgSlugs]]) {
         const known = new Set([...base.map(([, x]) => x), ..._custom[k].map(([, x]) => x)]);
         _atsDiscovered[k].forEach((company, slug) => { if (!known.has(slug)) { _newDiscovered[k].push([company, slug]); _custom[k].push([company, slug]); } });
       }
@@ -6792,10 +6954,10 @@ async function runSearch(dryRun = false, atsOnly = false) {
       _atsDiscovered.gh.forEach((company, slug) => { if (!_knownGh.has(slug)) { _newDiscovered.gh.push([company, slug]); _custom.gh.push([company, slug]); } });
       _atsDiscovered.lever.forEach((company, slug) => { if (!_knownLev.has(slug)) { _newDiscovered.lever.push([company, slug]); _custom.lever.push([company, slug]); } });
       _atsDiscovered.ashby.forEach((company, slug) => { if (!_knownAshby.has(slug)) { _newDiscovered.ashby.push([company, slug]); _custom.ashby.push([company, slug]); } });
-      const _totalNew = _newDiscovered.bamboohr.length + _newDiscovered.breezyhr.length + _newDiscovered.gh.length + _newDiscovered.lever.length + _newDiscovered.ashby.length + _newDiscovered.rippling.length + _newDiscovered.gem.length + _newDiscovered.pinpoint.length;
+      const _totalNew = _newDiscovered.bamboohr.length + _newDiscovered.breezyhr.length + _newDiscovered.gh.length + _newDiscovered.lever.length + _newDiscovered.ashby.length + _newDiscovered.rippling.length + _newDiscovered.gem.length + _newDiscovered.pinpoint.length + _newDiscovered.jazzhr.length + _newDiscovered.ukg.length;
       if (_totalNew) {
         localStorage.setItem('jf_custom_slugs', JSON.stringify(_custom));
-        const _parts = [_newDiscovered.gh.length && `${_newDiscovered.gh.length} Greenhouse`, _newDiscovered.lever.length && `${_newDiscovered.lever.length} Lever`, _newDiscovered.ashby.length && `${_newDiscovered.ashby.length} Ashby`, _newDiscovered.bamboohr.length && `${_newDiscovered.bamboohr.length} BambooHR`, _newDiscovered.breezyhr.length && `${_newDiscovered.breezyhr.length} Breezy HR`].filter(Boolean).join(' + ');
+        const _parts = [_newDiscovered.gh.length && `${_newDiscovered.gh.length} Greenhouse`, _newDiscovered.lever.length && `${_newDiscovered.lever.length} Lever`, _newDiscovered.ashby.length && `${_newDiscovered.ashby.length} Ashby`, _newDiscovered.bamboohr.length && `${_newDiscovered.bamboohr.length} BambooHR`, _newDiscovered.breezyhr.length && `${_newDiscovered.breezyhr.length} Breezy HR`, ...GENERIC_ATS.filter(a => a.key !== 'bamboohr' && a.key !== 'breezyhr').map(a => _newDiscovered[a.key]?.length && `${_newDiscovered[a.key].length} ${a.label}`)].filter(Boolean).join(' + ');
         logLine(`Auto-discovered ${_parts} slug${_totalNew > 1 ? 's' : ''} — tracking permanently and fetching now`, 'filtered');
         // Read with the same readers as tracked boards, so they are filtered and described the same way.
         const _addFound = (into, found, label) => {
@@ -6952,6 +7114,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
       atsJobs = await scoreATSJobsWithClaude(atsJobs, signal);
       // Normalize scores so _haikuLocRestricted / _locContradicted / _locStale flags zero the
       // location component consistently with how loadCache handles cached jobs.
+      setScoringContext(atsJobs);
       atsJobs = atsJobs.map(j => normalizeJobScore(j, minSal));
     }
     // AI web-search results never went through this pass, so they ranked on rule scores alone (an HR-analytics role and a call-center
@@ -7494,6 +7657,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
       return j;
     });
 
+    setScoringContext(allJobs);
     // Correct location scores + normalize all dims — reuses the same function as loadCache
     allJobs = allJobs.map(j => {
       const updated = normalizeJobScore(j, minSal);
@@ -7558,6 +7722,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
     });
 
     renderJobs(allJobs, minSal, searchDropped);
+    updatePostingWatch(allJobs, searchDropped);
     document.getElementById('footnote').style.display = 'block';
     document.getElementById('searchTime').textContent = new Date().toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' });
     // Keep this in sync with reality instead of a hand-maintained sentence in index.html —
@@ -7752,6 +7917,7 @@ loadRegion();
 loadIndustryPriorities();
 renderExtraKeywords();
 renderAddedTitles();
+renderLearnedRules();
 renderFilterChips();
 renderSavedSlugs();
 try { const _ds = JSON.parse(localStorage.getItem('jf_dead_slugs')||'{}'); const n = (_ds.gh?.length||0)+(_ds.lever?.length||0)+(_ds.ashby?.length||0)+(_ds.workday?.length||0)+GENERIC_ATS.reduce((t,a)=>t+(_ds[a.key]?.length||0),0); const el = document.getElementById('badSlugCount'); if (el && n > 0) el.textContent = `(${n} slugs cached as dead, skipped next scan)`; } catch {}

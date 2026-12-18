@@ -280,6 +280,11 @@
   .tracker-title { font-size: 13px; font-weight: 500; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tracker-co { font-size: 12px; color: var(--sub); width: 140px; flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tracker-score { font-family: 'Source Sans 3', sans-serif; font-size: 11px; color: var(--muted); width: 28px; flex-shrink: 0; text-align: right; }
+  .tracker-notice { font-size: 13px; color: var(--sub); line-height: 1.5; padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--border2); border-radius: 8px; }
+  .tracker-gone { font-family: 'Source Sans 3', sans-serif; font-size: 11px; color: var(--danger); flex-shrink: 0; white-space: nowrap; }
+  .tracker-copy { margin: 0 4px 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; color: var(--sub); }
+  .tracker-copy summary { cursor: pointer; color: var(--text); }
+  .tracker-copy div { margin-top: 8px; max-height: 260px; overflow: auto; white-space: pre-wrap; line-height: 1.5; }
   .tracker-link { font-family: 'Source Sans 3', sans-serif; font-size: 10px; color: var(--info); text-decoration: none; flex-shrink: 0; white-space: nowrap; }
   .tracker-link:hover { text-decoration: underline; }
 
@@ -497,6 +502,9 @@
   .jc-side { text-align: right; }
   .job .sal { font-family: inherit; font-size: 16px; font-weight: 600; color: var(--text); white-space: nowrap; }
   .jc-below { font-size: 13px; color: var(--weak); }
+  .jc-payguess { font-size: 12px; color: var(--muted); max-width: 150px; line-height: 1.3; }
+  .learned-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; font-size: 13px; color: var(--sub); border-top: 1px solid var(--border); }
+  .learned-row:first-child { border-top: 0; }
   .jc-nosal { font-size: 15px; font-weight: 600; color: var(--sub); white-space: nowrap; }
   .jc-age { font-size: 13px; color: var(--muted); margin-top: 2px; white-space: nowrap; }
   .jc-link { border: none; background: none; padding: 0; color: var(--sub); font: inherit; font-size: 13px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border2); }
