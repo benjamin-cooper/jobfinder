@@ -441,7 +441,7 @@ async function handle(req, res) {
   if (url.pathname === '/proxy/ashby' && req.method === 'GET') {
     const slug = url.searchParams.get('slug');
     if (!slug) { res.writeHead(400); res.end('Missing slug'); return; }
-    const cacheKey = `ashby:${slug}`;
+    const cacheKey = `ashby2:${slug}`; // ashby2: responses carry pay (includeCompensation)
     // A board whose address is an ID (not a company word) has no name in its slug. The board page's title says it
     // ("Spring Health Jobs"), so that name rides along with the jobs.
     const nameIt = async text => {
@@ -463,7 +463,7 @@ async function handle(req, res) {
       res.writeHead(200, { 'Content-Type': 'application/json', 'X-Cache': 'HIT' }); res.end(await nameIt(cached.data)); return;
     }
     try {
-      const r = await fetch(`https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(slug)}`);
+      const r = await fetch(`https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(slug)}?includeCompensation=true`);
       const text = await r.text();
       if (r.ok) { proxyCache.set(cacheKey, { data: text, ts: Date.now() }); saveProxyCache(); }
       res.writeHead(r.status, { 'Content-Type': 'application/json' }); res.end(r.ok ? await nameIt(text) : text);

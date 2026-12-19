@@ -2660,6 +2660,36 @@ function renderScanHealth(scanTs) {
   el.style.display = parts.length ? 'block' : 'none';
 }
 
+// Pay a job board publishes in a field of its own, not in the description text. Annualised, USD only; null when the
+// figures don't look like a yearly salary.
+function structuredPay(min, max, interval, currency) {
+  if (currency && !/^usd$/i.test(currency)) return null;
+  const per = String(interval || '').toLowerCase();
+  const f = /hour/.test(per) ? 2080 : /month/.test(per) ? 12 : /week/.test(per) ? 52 : /day/.test(per) ? 260 : 1;
+  let lo = Number(min) * f, hi = Number(max) * f;
+  if (!(lo > 0) && !(hi > 0)) return null;
+  if (!(hi > 0)) hi = lo;
+  if (!(lo > 0)) lo = hi;
+  if (hi < 20000) return null;
+  return { salary_min: Math.round(lo), salary_max: Math.round(hi) };
+}
+// Ashby: every salary component of every pay tier; the widest span is used (a job with several location tiers).
+function ashbyPay(c) {
+  if (!c) return null;
+  const comps = [...(c.summaryComponents || []), ...(c.compensationTiers || []).flatMap(t => t.components || [])]
+    .filter(x => x.compensationType === 'Salary' && (x.minValue || x.maxValue));
+  const rs = comps.map(x => structuredPay(x.minValue, x.maxValue, x.interval, x.currencyCode)).filter(Boolean);
+  return rs.length ? { salary_min: Math.min(...rs.map(x => x.salary_min)), salary_max: Math.max(...rs.map(x => x.salary_max)) } : null;
+}
+// Greenhouse pay_input_ranges: amounts are in cents.
+function greenhousePay(d) {
+  const rs = (d?.pay_input_ranges || []).map(p => {
+    const hi = (p.max_cents || p.min_cents || 0) / 100, lo = (p.min_cents || p.max_cents || 0) / 100;
+    return structuredPay(lo, hi, hi < 1000 ? 'hour' : 'year', p.currency_type);
+  }).filter(Boolean);
+  return rs.length ? { salary_min: Math.min(...rs.map(x => x.salary_min)), salary_max: Math.max(...rs.map(x => x.salary_max)) } : null;
+}
+
 function collapseLog(resultCount, droppedCount) {
   const log = document.getElementById('progress-log');
   const sum = document.getElementById('progress-summary');
@@ -6199,7 +6229,8 @@ async function runSearch(dryRun = false, atsOnly = false) {
             // Requirements and pay often live in the extra "lists" sections, not the main description.
             const lists = (Array.isArray(j.lists) ? j.lists : []).map(l => stripHtml(l.content || l.text || '')).join(' ');
             const fullText = (stripHtml(j.description) + ' ' + lists).replace(/\s+/g, ' ').trim();
-            const sal = parseSalaryFromText(fullText);
+            const _lp = j.salaryRange ? structuredPay(j.salaryRange.min, j.salaryRange.max, j.salaryRange.interval, j.salaryRange.currency) : null;
+            const sal = _lp || parseSalaryFromText(fullText);
             return _listing('Lever', name, {
               title: j.text, location,
               location_unverified: wt !== 'remote',
@@ -6241,8 +6272,9 @@ async function runSearch(dryRun = false, atsOnly = false) {
             // Remote with no real city is self-reported; the description may say otherwise, so flag it for re-checking.
             const generic = !loc || /^(remote|anywhere|worldwide|united states( of america)?|usa?)$/i.test(loc);
             const text = j.descriptionPlain ? j.descriptionPlain.replace(/\s+/g, ' ').trim() : stripHtml(j.descriptionHtml);
-            const structMin = j.compensation?.min || j.compensation?.minValue || j.compensationBands?.[0]?.lower || null;
-            const structMax = j.compensation?.max || j.compensation?.maxValue || j.compensationBands?.[0]?.upper || null;
+            const _ap = ashbyPay(j.compensation);
+            const structMin = _ap?.salary_min || j.compensation?.min || j.compensation?.minValue || j.compensationBands?.[0]?.lower || null;
+            const structMax = _ap?.salary_max || j.compensation?.max || j.compensation?.maxValue || j.compensationBands?.[0]?.upper || null;
             const sal = structMin ? {} : parseSalaryFromText(text);
             return _listing('Ashby', name, {
               title: j.title,
@@ -6980,7 +7012,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
     const _fillGreenhouse = async jobs => {
       await Promise.allSettled(jobs.filter(j => j._ghSlug && j._ghId).map(async j => {
         try {
-          const r = await fetch(`https://boards-api.greenhouse.io/v1/boards/${j._ghSlug}/jobs/${j._ghId}`, { signal });
+          const r = await fetch(`https://boards-api.greenhouse.io/v1/boards/${j._ghSlug}/jobs/${j._ghId}?pay_transparency=true`, { signal });
           if (!r.ok) return;
           const d = await r.json();
           // Check offices array for non-US country — more reliable than location.name for remote listings
@@ -6989,6 +7021,8 @@ async function runSearch(dryRun = false, atsOnly = false) {
           if (_buildLocRe().test(officeCountry + ' ' + officeName)) { j._dropNonUs = true; return; }
           const ghFullText = stripHtml(d.content);
           j.description = ghFullText.slice(0, DESC_MAX);
+          const _gp = greenhousePay(d);
+          if (_gp && !j.salary_min) { j.salary_min = _gp.salary_min; j.salary_max = _gp.salary_max; }
           if (!j.salary_min) {
             const ghSal = parseSalaryFromText(ghFullText);
             if (ghSal.salary_min) { j.salary_min = ghSal.salary_min; j.salary_max = ghSal.salary_max; j.salary_note = ghSal.salary_note; }
