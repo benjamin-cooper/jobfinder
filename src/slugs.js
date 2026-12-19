@@ -3,6 +3,8 @@
 // backward compatibility while we migrate. Future PRs can `import` from here.
 
 export let ghSlugs = [
+  // Added 2026-12-19 (coverage check of companies near the target work): identity-verified from job titles
+  ['Flatiron Health','flatironhealth','Health & Wellness Tech'],['Komodo Health','komodohealth','Health & Wellness Tech'],['OpenTable','opentable','Tech'],
   // Added 2026-12-18: Elsevier's own Greenhouse board (identity-verified: Elsevier clinical content / AI-evaluation roles). Its main board is Workday.
   ['Elsevier (RELX)','elsevier','Publishing & Media'],
   // Added 2026-11-19 (coverage sweep: AI eval/data, analytics tools, market research, sports tech) - identity-verified from job titles
@@ -286,6 +288,8 @@ export let levSlugs = [
   ];
 
 export let ashbySlugs = [
+  // Added 2026-12-19: identity-verified from job titles
+  ['Benchling','benchling','Tech'],['NerdWallet','nerdwallet','Financial Data'],
   ['tonies GmbH','tonies'],  // moved off Personio, identity-checked 2026-12-16
   // Added 2026-12-10: moved off Greenhouse/Lever to Ashby (dead-board audit), identity-checked
   ['Apollo.io','apollo','B2B Data & Identity'],['Cribl','cribl'],['Playlist (ClassPass, Mindbody)','classpass','Health & Wellness Tech'],['GetYourGuide','getyourguide'],['Secureframe','secureframe'],
