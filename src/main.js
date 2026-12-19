@@ -3550,7 +3550,7 @@ function isSearchUrl(url) {
 
 // ── Render results ─────────────────────────────────────────────────────────
 // Background dead-link checker — runs after render, doesn't block UI
-async function checkDeadLinks(jobs, signal) {
+async function checkDeadLinks(jobs, signal, { liveOnly = false } = {}) {
   // Check every non-direct-fetch job — _raw (direct ATS) jobs were just confirmed live by
   // the fetch itself, so checking them again is redundant. Everything from AI web search gets
   // checked regardless of its self-reported url_verified flag: that flag only means "the model
@@ -3568,7 +3568,7 @@ async function checkDeadLinks(jobs, signal) {
   // had been removed from BuiltIn back in January was still showing as "seen today" / "strong
   // match" in August with no dead-link badge at all, purely because it was never checked.
   const toCheck = jobs
-    .filter(j => j.url && !j._raw && j._deadLink !== true)
+    .filter(j => j.url && (liveOnly || !j._raw) && j._deadLink !== true)
     .filter(j => !/linkedin\.com|indeed\.com|glassdoor\.com/i.test(j.url));
   if (!toCheck.length) return;
 
@@ -3653,7 +3653,7 @@ async function checkDeadLinks(jobs, signal) {
 
       // Structured location from the Greenhouse/Ashby APIs is higher-confidence than any regex
       // scan of raw page text — apply it directly rather than running it through the heuristic below.
-      if (ghLocation && !currentJobs[idx]._locFlaggedByContentCheck) {
+      if (ghLocation && !liveOnly && !currentJobs[idx]._locFlaggedByContentCheck) {
         const alreadyReflected = (currentJobs[idx].location || '').toLowerCase().includes(ghLocation.toLowerCase());
         currentJobs[idx] = {
           ...currentJobs[idx],
@@ -3667,6 +3667,7 @@ async function checkDeadLinks(jobs, signal) {
         const { _deadLink, ...rest } = currentJobs[idx]; currentJobs[idx] = rest;
         card?.querySelector('.badge-blocked')?.remove();
       }
+      if (liveOnly && status === 403) return; // the recheck only acts on a clear "gone"
       if (status === 404 || status === 410 || status === 403) {
         // _locCorrectedThisPass is the existing "needs a full re-score + re-render, not just a
         // badge" trigger (see the end of this function) — reused here (not just for the 403/
@@ -3698,6 +3699,7 @@ async function checkDeadLinks(jobs, signal) {
         }
         return; // a closed posting's location doesn't matter — skip the location check below
       }
+      if (liveOnly) return; // the page-load recheck only asks whether the posting is still up
 
       // A genuinely remote-eligible posting almost always says so somewhere on the page (a
       // location field, an intro blurb, a benefits list) — found via a real example: a Meta
@@ -3822,6 +3824,24 @@ async function checkDeadLinks(jobs, signal) {
         }
       }
     } catch(e) { console.warn('Failed to persist dead-link/location corrections:', e?.message); }
+  }
+}
+
+// Results sit for days between scans, and a posting can close in that time. When the page opens, the best results get
+// a quick "is it still up?" check (at most every 4 hours); a confirmed-closed one is zeroed and drops out of the list.
+const LINK_RECHECK_MS = 4 * 3600 * 1000, LINK_RECHECK_MIN_SCORE = 55, LINK_RECHECK_MAX = 80;
+async function recheckTopLinks() {
+  if (_scanRunning) return;
+  const last = +localStorage.getItem('jf_link_recheck') || 0;
+  if (Date.now() - last < LINK_RECHECK_MS) return;
+  const top = currentJobs
+    .filter(j => j.url && j.score >= LINK_RECHECK_MIN_SCORE && j._deadLink !== true && !/myworkdayjobs\.com/i.test(j.url))
+    .sort((a, b) => b.score - a.score).slice(0, LINK_RECHECK_MAX);
+  if (!top.length) return;
+  localStorage.setItem('jf_link_recheck', Date.now());
+  for (let i = 0; i < top.length; i += 10) {
+    if (_scanRunning) return;
+    await checkDeadLinks(top.slice(i, i + 10), undefined, { liveOnly: true });
   }
 }
 
@@ -7946,7 +7966,7 @@ try {
   }
 } catch {}
 
-_diskReady.then(() => loadCache());
+_diskReady.then(() => { loadCache(); setTimeout(() => recheckTopLinks().catch(() => {}), 3000); });
 initKeyField();
 renderRolePresetChips();
 renderScanIndustryFilter();
