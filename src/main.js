@@ -6117,8 +6117,10 @@ async function runSearch(dryRun = false, atsOnly = false) {
       failed: _ashbyFailed,
       request: ([, slug]) => fetch(_proxyUrl('ashby', slug), { signal }),
       gone: (r, [, slug]) => r.status === 404 && !!_newDeadAshby.add(slug),
-      read: async (r, [name, , ind]) => {
+      read: async (r, [name0, slug, ind]) => {
         const d = await r.json();
+        // A board found by its ID carries no company name, so use the one the board itself gives.
+        const name = d.boardName && (/agency board\)$/.test(name0) || name0.toLowerCase().replace(/[^a-f0-9]/g, '') === slug.toLowerCase().replace(/[^a-f0-9]/g, '')) ? d.boardName : name0;
         return _matching(_ashbyStats, name, d.jobBoard?.jobs || d.jobs || [], j => j.title)
           .filter(j => {
             const t = getEmpTypes();

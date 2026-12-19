@@ -415,15 +415,31 @@ async function handle(req, res) {
     const slug = url.searchParams.get('slug');
     if (!slug) { res.writeHead(400); res.end('Missing slug'); return; }
     const cacheKey = `ashby:${slug}`;
+    // A board whose address is an ID (not a company word) has no name in its slug. The board page's title says it
+    // ("Spring Health Jobs"), so that name rides along with the jobs.
+    const nameIt = async text => {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(slug)) return text;
+      try {
+        globalThis._ashbyNames = globalThis._ashbyNames || new Map();
+        if (!globalThis._ashbyNames.has(slug)) {
+          const pr = await fetch(`https://jobs.ashbyhq.com/${encodeURIComponent(slug)}`, { signal: AbortSignal.timeout(15000) });
+          const m = (await pr.text()).match(/<title>\s*(?:Jobs at\s+)?([^<]{2,80}?)(?:\s+Jobs)?\s*<\/title>/i);
+          globalThis._ashbyNames.set(slug, m ? m[1].trim() : '');
+        }
+        const nm = globalThis._ashbyNames.get(slug);
+        if (!nm) return text;
+        const o = JSON.parse(text); o.boardName = nm; return JSON.stringify(o);
+      } catch (e) { return text; }
+    };
     const cached = proxyCache.get(cacheKey);
     if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
-      res.writeHead(200, { 'Content-Type': 'application/json', 'X-Cache': 'HIT' }); res.end(cached.data); return;
+      res.writeHead(200, { 'Content-Type': 'application/json', 'X-Cache': 'HIT' }); res.end(await nameIt(cached.data)); return;
     }
     try {
       const r = await fetch(`https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(slug)}`);
       const text = await r.text();
       if (r.ok) { proxyCache.set(cacheKey, { data: text, ts: Date.now() }); saveProxyCache(); }
-      res.writeHead(r.status, { 'Content-Type': 'application/json' }); res.end(text);
+      res.writeHead(r.status, { 'Content-Type': 'application/json' }); res.end(r.ok ? await nameIt(text) : text);
     } catch(e) { res.writeHead(502); res.end(JSON.stringify({ error: e.message })); }
     return;
   }
