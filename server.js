@@ -1052,6 +1052,19 @@ async function handle(req, res) {
     if (cached && Date.now() - cached.ts < 30 * 60 * 1000) { // 30min — status can change fast, shorter than the 6hr default
       res.writeHead(200, { 'Content-Type': 'application/json', 'X-Cache': 'HIT' }); res.end(cached.data); return;
     }
+    // Rippling's posting pages answer 403 to any script, so the page can't say whether a job is live. Its board API can:
+    // the posting's own record exists (200) or it doesn't (404 = taken down).
+    const rp = target.match(/^https:\/\/ats\.rippling\.com\/([a-z0-9][a-z0-9-]{0,80})\/jobs\/([0-9a-f-]{36})(?:[/?#]|$)/i);
+    if (rp) {
+      try {
+        const r = await fetch(`https://api.rippling.com/platform/api/ats/v1/board/${rp[1]}/jobs/${rp[2]}`, { headers: { ..._ATS_UA, Accept: 'application/json' } });
+        if (r.status === 404 || r.ok) {
+          const data = JSON.stringify({ status: r.ok ? 200 : 404, bodyText: '' });
+          proxyCache.set(cacheKey, { data, ts: Date.now() });
+          res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(data); return;
+        }
+      } catch { /* fall through to the page check */ }
+    }
     try {
       // GET (not HEAD) so the client can content-check the body — e.g. AI-search-sourced jobs
       // often carry a self-reported "Remote" location that Claude got wrong (no structured API
