@@ -65,6 +65,7 @@ Everything else lives in **Settings**, top right.
 - **Limit the scan to some industries:** use Settings, Which jobs you see, Industries.
 - **Choose which titles get through:** use Settings, Which jobs you see, Role focus. "My profile titles" uses your search profile. Design, Engineering, Marketing and other presets are also there.
 - **Find jobs listed under names you don't search for:** after a scan, click Find titles I'm missing in Settings, Resume and profile. Claude reads the job titles that scan skipped, compares them with your search profile, and suggests groups of titles that fit, with real examples. Nothing is added until you tick it, and you can remove added titles later. A run costs a few cents. To have it run by itself after a scan (at most once a week), switch on After a scan, look for titles I'm missing in Settings. It leaves a note under the scan summary, and still adds nothing until you approve.
+- **Keep the company list healthy:** a company that moves to a different job platform leaves its old board empty, and a scan can't tell. Switch on Keep my company list healthy in Settings and, after a scan, any Greenhouse, Lever or Ashby board that has been empty for two scans is looked for on the other two. A clear match is switched over (with an Undo), and an unclear one is offered for you to approve. Free, and it never touches Workday or Workable.
 
 Workday-hosted job boards are currently blocked by Workday's bot protection. Employers that only post on Workday won't show up, so check those companies' career sites yourself.
 

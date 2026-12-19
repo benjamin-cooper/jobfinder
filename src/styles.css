@@ -136,6 +136,8 @@
   #progress-wrap { margin-bottom: 1.5rem; }
   #progress-summary { background: none; border: none; cursor: pointer; font-family: 'Source Sans 3', sans-serif; font-size: 11px; color: var(--muted); padding: 3px 0; display: none; opacity: 0.6; letter-spacing: 0.02em; }
   #progress-summary:hover { opacity: 1; }
+  #heal-note { font-size: 13px; line-height: 1.6; color: var(--sub); padding: 2px 0 8px; max-width: 70ch; }
+  #heal-note .plain-btn { margin-left: 4px; }
   #title-note { font-size: 13px; line-height: 1.5; color: var(--sub); padding: 2px 0 8px; max-width: 70ch; }
   #title-note .plain-btn { margin-left: 4px; }
   #scan-health { font-size: 13px; line-height: 1.5; color: var(--warn); padding: 4px 0 8px; max-width: 70ch; }

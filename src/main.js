@@ -482,6 +482,146 @@ function renderTitleSuggestions(at) {
       </span>
     </label>`).join('') + '<button class="btn-primary" style="margin-top:10px;" onclick="addSuggestedTitles()">Add selected titles</button>';
 }
+// ── Self-healing boards ─────────────────────────────────────────────────────
+// A company that moves to another job platform leaves its old board empty, and nothing in a scan says so. When
+// switched on, a Greenhouse, Lever or Ashby board that has stayed empty for two scans (or is gone) is looked for on
+// the other two platforms. A clear match is switched to; anything less clear is offered for approval.
+function _healGet(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }
+function _healSet(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
+const _normCo = s => String(s || '').toLowerCase().replace(/\(.*?\)/g, ' ').replace(/&/g, ' and ')
+  .replace(/\b(inc|llc|ltd|corp|corporation|co|company|the)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+const _healSleep = ms => new Promise(r => setTimeout(r, ms));
+const _HEAL_LABEL = { gh: 'Greenhouse', lever: 'Lever', ashby: 'Ashby' };
+
+function trackBoardHealth(sets) {
+  const st = _healGet('jf_board_empty', {});
+  const retired = new Set(_healGet('jf_retired_boards', []));
+  const day = new Date().toDateString();
+  for (const { ats, fetched, stats, gone } of sets) {
+    const byName = new Map(stats.map(s => [s[0], s]));
+    for (const [name, slug, ind] of fetched) {
+      const key = ats + ':' + slug;
+      if (retired.has(key)) continue;
+      const s = byName.get(name), cur = st[key];
+      if (gone.has(slug)) st[key] = { ...(cur || {}), name, slug, ats, ind: ind || null, n: Math.max(2, cur?.n || 0), day };
+      else if (s && s[1] === 0) { if (cur?.day !== day) st[key] = { ...(cur || {}), name, slug, ats, ind: ind || null, n: (cur?.n || 0) + 1, day }; }
+      else if (s && s[1] > 0) delete st[key];
+    }
+  }
+  _healSet('jf_board_empty', st);
+}
+
+// Looks for the company on the other two platforms. Returns { ats, slug, jobs, strong } or null.
+async function _healProbe(c) {
+  const co = _normCo(c.name);
+  const variants = [...new Set([c.slug, String(c.slug).toLowerCase(), co.replace(/ /g, ''), co.replace(/ /g, '-')])]
+    .filter(v => /^[a-z0-9][a-z0-9_-]{1,60}$/i.test(v)).slice(0, 4);
+  for (const ats of ['gh', 'lever', 'ashby']) {
+    if (ats === c.ats) continue;
+    for (const v of variants) {
+      await _healSleep(350);
+      const r = await fetch(`${BACKEND}/proxy/${ats}?slug=${encodeURIComponent(v)}`).catch(() => null);
+      if (!r || !r.ok) continue;
+      const d = await r.json().catch(() => null);
+      const jobs = ats === 'lever' ? (Array.isArray(d) ? d : []) : (d?.jobs || []);
+      if (!jobs.length) continue;
+      let strong = false;
+      if (ats === 'gh') {
+        const b = await fetch(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(v)}`).then(x => x.ok ? x.json() : null).catch(() => null);
+        const bn = _normCo(b?.name);
+        strong = !!bn && bn.length >= 3 && co.length >= 3 && (bn === co || bn.includes(co) || co.includes(bn));
+      } else {
+        const texts = jobs.slice(0, 8).map(j => _normCo(String(j.descriptionPlain || j.description || j.descriptionHtml || '').replace(/<[^>]+>/g, ' ') + ' ' + (j.text || j.title || '')));
+        strong = co.length >= 4 && texts.filter(t => t.includes(co)).length >= 2;
+      }
+      return { ats, slug: v, jobs, strong, sample: jobs.slice(0, 3).map(j => j.title || j.text).filter(Boolean) };
+    }
+  }
+  return null;
+}
+
+function _healKnown(ats, slug) {
+  const low = String(slug).toLowerCase(), custom = _healGet('jf_custom_slugs', {});
+  return (custom[ats] || []).some(e => String(e[1]).toLowerCase() === low)
+    || (ats === 'gh' ? ghSlugs : ats === 'lever' ? levSlugs : ashbySlugs).some(e => String(e[1]).toLowerCase() === low);
+}
+function _healApply(c, hit) {
+  const custom = _healGet('jf_custom_slugs', {});
+  custom[hit.ats] = custom[hit.ats] || [];
+  const known = _healKnown(hit.ats, hit.slug);
+  let added = false;
+  if (!known) { custom[hit.ats].push(c.ind ? [c.name, hit.slug, c.ind] : [c.name, hit.slug]); added = true; _healSet('jf_custom_slugs', custom); }
+  _healSet('jf_retired_boards', [...new Set([..._healGet('jf_retired_boards', []), c.ats + ':' + c.slug])]);
+  const st = _healGet('jf_board_empty', {}); delete st[c.ats + ':' + c.slug]; _healSet('jf_board_empty', st);
+  return added;
+}
+
+async function healBoards() {
+  const st = _healGet('jf_board_empty', {});
+  const now = Date.now();
+  const cands = Object.values(st).filter(c => c.n >= 2 && !c.done && (!c.probed || now - c.probed > 30 * 86400000)).slice(0, 8);
+  if (!cands.length) return;
+  const state = _healGet('jf_heal_state', { moved: [], proposals: [] });
+  for (const c of cands) {
+    const hit = await _healProbe(c);
+    st[c.ats + ':' + c.slug].probed = Date.now();
+    _healSet('jf_board_empty', st);
+    if (!hit) continue;
+    if (hit.strong) {
+      const added = _healApply(c, hit);
+      state.moved.push({ name: c.name, fromAts: c.ats, fromSlug: c.slug, ats: hit.ats, slug: hit.slug, jobs: hit.jobs.length, added, ind: c.ind || null });
+    } else if (_healKnown(hit.ats, hit.slug)) {
+      st[c.ats + ':' + c.slug].done = true; // already tracked there; nothing to offer
+    } else if (!state.proposals.some(p => p.fromAts === c.ats && p.fromSlug === c.slug)) {
+      state.proposals.push({ name: c.name, fromAts: c.ats, fromSlug: c.slug, ats: hit.ats, slug: hit.slug, jobs: hit.jobs.length, sample: hit.sample, ind: c.ind || null });
+    }
+  }
+  _healSet('jf_heal_state', state);
+  renderHealNote();
+}
+function maybeHealBoards() {
+  if (localStorage.getItem('jf_heal') !== '1') return;
+  healBoards().catch(e => console.warn('[heal]', e?.message));
+}
+function toggleHeal() { localStorage.setItem('jf_heal', document.getElementById('healToggle')?.checked ? '1' : '0'); }
+
+function renderHealNote() {
+  const el = document.getElementById('heal-note');
+  if (!el) return;
+  const s = _healGet('jf_heal_state', { moved: [], proposals: [] });
+  if (!s.moved?.length && !s.proposals?.length) { el.style.display = 'none'; el.textContent = ''; return; }
+  const lines = [];
+  (s.moved || []).forEach((x, i) => lines.push(`<div>${_escH(x.name)} moved to ${_HEAL_LABEL[x.ats]} (${x.jobs} job${x.jobs === 1 ? '' : 's'}), so its board was switched. <button class="plain-btn" onclick="healUndo(${i})">Undo</button></div>`));
+  (s.proposals || []).forEach((x, i) => lines.push(`<div>${_escH(x.name)} may have moved to ${_HEAL_LABEL[x.ats]} (${x.jobs} job${x.jobs === 1 ? '' : 's'}, such as ${_escH(x.sample.join('; '))}). I couldn't confirm it's the same company. <button class="plain-btn" onclick="healAccept(${i})">Switch</button> <button class="plain-btn" onclick="healIgnore(${i})">Ignore</button></div>`));
+  if (s.moved?.length) lines.push('<div><button class="plain-btn" onclick="healDismiss()">Dismiss</button></div>');
+  el.innerHTML = lines.join('');
+  el.style.display = 'block';
+}
+function healAccept(i) {
+  const s = _healGet('jf_heal_state', { moved: [], proposals: [] }); const p = s.proposals[i]; if (!p) return;
+  const c = { name: p.name, ats: p.fromAts, slug: p.fromSlug, ind: p.ind };
+  const added = _healApply(c, { ats: p.ats, slug: p.slug });
+  s.proposals.splice(i, 1); s.moved.push({ name: p.name, fromAts: p.fromAts, fromSlug: p.fromSlug, ats: p.ats, slug: p.slug, jobs: p.jobs, added, ind: p.ind });
+  _healSet('jf_heal_state', s); renderHealNote();
+}
+function healIgnore(i) {
+  const s = _healGet('jf_heal_state', { moved: [], proposals: [] }); const p = s.proposals[i]; if (!p) return;
+  const st = _healGet('jf_board_empty', {}); const k = p.fromAts + ':' + p.fromSlug; if (st[k]) { st[k].done = true; _healSet('jf_board_empty', st); }
+  s.proposals.splice(i, 1); _healSet('jf_heal_state', s); renderHealNote();
+}
+function healUndo(i) {
+  const s = _healGet('jf_heal_state', { moved: [], proposals: [] }); const x = s.moved[i]; if (!x) return;
+  if (x.added) {
+    const custom = _healGet('jf_custom_slugs', {});
+    custom[x.ats] = (custom[x.ats] || []).filter(e => String(e[1]).toLowerCase() !== String(x.slug).toLowerCase());
+    _healSet('jf_custom_slugs', custom);
+  }
+  _healSet('jf_retired_boards', _healGet('jf_retired_boards', []).filter(k => k !== x.fromAts + ':' + x.fromSlug));
+  const st = _healGet('jf_board_empty', {}); st[x.fromAts + ':' + x.fromSlug] = { name: x.name, slug: x.fromSlug, ats: x.fromAts, ind: x.ind, n: 2, done: true, day: new Date().toDateString() }; _healSet('jf_board_empty', st);
+  s.moved.splice(i, 1); _healSet('jf_heal_state', s); renderHealNote();
+}
+function healDismiss() { const s = _healGet('jf_heal_state', { moved: [], proposals: [] }); s.moved = []; _healSet('jf_heal_state', s); renderHealNote(); }
+
 // The note under the scan summary, from the last after-scan check.
 function renderTitleNote() {
   const el = document.getElementById('title-note');
@@ -564,6 +704,11 @@ window.findMissingTitles = findMissingTitles;
 window.reviewTitleSuggestions = reviewTitleSuggestions;
 window.dismissTitleSuggestions = dismissTitleSuggestions;
 window.toggleAutoTitles = toggleAutoTitles;
+window.toggleHeal = toggleHeal;
+window.healAccept = healAccept;
+window.healIgnore = healIgnore;
+window.healUndo = healUndo;
+window.healDismiss = healDismiss;
 window.addSuggestedTitles = addSuggestedTitles;
 window.removeAddedTitle = removeAddedTitle;
 
@@ -3930,7 +4075,7 @@ async function checkDeadLinks(jobs, signal, { liveOnly = false } = {}) {
 // Settings, added titles, blocked companies and the profile live only in this browser. A copy goes to the disk store
 // (so the daily backup includes it), and a browser that has lost its data gets them back from that copy.
 // The API key is never copied.
-const _SETTINGS_SKIP = /^jf_(key|pool|seen|title_suggestions|last_title_check|link_recheck|last_scan|last_ats_scan|dead_slugs|dead_slugs_ts|bad_gh_slugs|discover_runs|scan_snapshot|scan_snapshot_prev)$|cache/;
+const _SETTINGS_SKIP = /^jf_(key|pool|seen|board_empty|title_suggestions|last_title_check|link_recheck|last_scan|last_ats_scan|dead_slugs|dead_slugs_ts|bad_gh_slugs|discover_runs|scan_snapshot|scan_snapshot_prev)$|cache/;
 function _browserSettings() {
   const out = {};
   for (let i = 0; i < localStorage.length; i++) {
@@ -5481,6 +5626,7 @@ function loadCache() {
   _scanHealth = cached.scanHealth || [];
   renderScanHealth(cached.ts);
   renderTitleNote();
+  renderHealNote();
   renderKwBar();
   applyView();
 }
@@ -6119,9 +6265,9 @@ async function runSearch(dryRun = false, atsOnly = false) {
     if (!customSlugs.recruitee) customSlugs.recruitee = [];
     if (!customSlugs.sr) customSlugs.sr = [];
     if (!customSlugs.workday) customSlugs.workday = [];
-    customSlugs.gh.forEach(([n,s]) => { if (!ghSlugs.some(([,x]) => x===s)) ghSlugs.push([n,s]); });
-    customSlugs.lever.forEach(([n,s]) => { if (!levSlugs.some(([,x]) => x===s)) levSlugs.push([n,s]); });
-    customSlugs.ashby.forEach(([n,s]) => { if (!ashbySlugs.some(([,x]) => x===s)) ashbySlugs.push([n,s]); });
+    customSlugs.gh.forEach(([n,s,i]) => { if (!ghSlugs.some(([,x]) => x===s)) ghSlugs.push(i ? [n,s,i] : [n,s]); });
+    customSlugs.lever.forEach(([n,s,i]) => { if (!levSlugs.some(([,x]) => x===s)) levSlugs.push(i ? [n,s,i] : [n,s]); });
+    customSlugs.ashby.forEach(([n,s,i]) => { if (!ashbySlugs.some(([,x]) => x===s)) ashbySlugs.push(i ? [n,s,i] : [n,s]); });
     customSlugs.workable.forEach(([n,s]) => { if (!workableSlugs.some(([,x]) => x===s)) workableSlugs.push([n,s]); });
     customSlugs.teamtailor.forEach(([n,s]) => { if (!teamtailorSlugs.some(([,x]) => x===s)) teamtailorSlugs.push([n,s]); });
     customSlugs.recruitee.forEach(([n,s]) => { if (!recruiteeSlugs.some(([,x]) => x===s)) recruiteeSlugs.push([n,s]); });
@@ -6156,9 +6302,10 @@ async function runSearch(dryRun = false, atsOnly = false) {
     const _deadWd = new Set(_deadStore.workday || []);
     const _deadPersonio = new Set(_deadStore.personio || []);
     const _newDeadGh = new Set(), _newDeadLev = new Set(), _newDeadAshby = new Set(), _newDeadWd = new Set(), _newDeadPersonio = new Set();
-    const _ghFetch = filterSlugsByIndustry(ghSlugs).filter(([, s]) => !_deadGh.has(s));
-    const _levFetch = filterSlugsByIndustry(levSlugs).filter(([, s]) => !_deadLev.has(s));
-    const _ashbyFetch = filterSlugsByIndustry(ashbySlugs).filter(([, s]) => !_deadAshby.has(s));
+    const _retired = new Set(_healGet('jf_retired_boards', []));
+    const _ghFetch = filterSlugsByIndustry(ghSlugs).filter(([, s]) => !_deadGh.has(s) && !_retired.has('gh:' + s));
+    const _levFetch = filterSlugsByIndustry(levSlugs).filter(([, s]) => !_deadLev.has(s) && !_retired.has('lever:' + s));
+    const _ashbyFetch = filterSlugsByIndustry(ashbySlugs).filter(([, s]) => !_deadAshby.has(s) && !_retired.has('ashby:' + s));
     // Generic ATS dead slug sets and fetch lists — derived from GENERIC_ATS registry
     const _gDead    = Object.fromEntries(GENERIC_ATS.map(a => [a.key, new Set(_deadStore[a.key] || [])]));
     const _gNewDead = Object.fromEntries(GENERIC_ATS.map(a => [a.key, new Set()]));
@@ -7042,6 +7189,13 @@ async function runSearch(dryRun = false, atsOnly = false) {
       + GENERIC_ATS.reduce((n, a) => n + _gDead[a.key].size, 0);
     if (_skippedTotal) {
       logLine(`Skipped ${_skippedTotal} cached-dead slug${_skippedTotal > 1 ? 's' : ''} (GH ${_deadGh.size} · Lever ${_deadLev.size} · Ashby ${_deadAshby.size} · Workday ${_deadWd.size} · Personio ${_deadPersonio.size}${GENERIC_ATS.map(a => ` · ${a.label} ${_gDead[a.key].size}`).join('')})`, 'filtered');
+    }
+    if (!dryRun && !_keptPrevious && localStorage.getItem('jf_heal') === '1') {
+      trackBoardHealth([
+        { ats: 'gh', fetched: _ghFetch, stats: _ghStats, gone: _newDeadGh },
+        { ats: 'lever', fetched: _levFetch, stats: _levStats, gone: _newDeadLev },
+        { ats: 'ashby', fetched: _ashbyFetch, stats: _ashbyStats, gone: _newDeadAshby },
+      ]);
     }
     // Persist newly discovered dead slugs so they're skipped next scan
     const _anyNewGenericDead = GENERIC_ATS.some(a => _gNewDead[a.key].size > 0);
@@ -7993,7 +8147,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
     updateScanStatus();
     updateATSAutoStatus();
     _saveSkippedTitles();
-    if (!dryRun && !_keptPrevious) maybeAutoTitleCheck();
+    if (!dryRun && !_keptPrevious) { maybeAutoTitleCheck(); maybeHealBoards(); }
     _scanBtnsIdle();
     document.getElementById('stopBtn').style.display = 'none';
   }
@@ -8158,6 +8312,7 @@ if (_savedProxy) {
 }
 checkATSAutoRefresh();
 { const t = document.getElementById('autoTitlesToggle'); if (t) t.checked = localStorage.getItem('jf_auto_titles') === '1'; }
+{ const t = document.getElementById('healToggle'); if (t) t.checked = localStorage.getItem('jf_heal') === '1'; }
 async function checkForUpdate() {
   try {
     const r = await fetch(`${BACKEND}/api/version`);

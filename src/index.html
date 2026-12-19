@@ -53,6 +53,7 @@
     <button id="progress-summary" onclick="toggleProgressLog()"></button>
     <div id="scan-health" role="status" style="display:none"></div>
     <div id="title-note" style="display:none"></div>
+    <div id="heal-note" style="display:none"></div>
     <div id="progress-log"></div>
   </div>
 
@@ -130,6 +131,10 @@
     <div class="sheet-row">
       <label class="toggle-switch"><input type="checkbox" id="autoTitlesToggle" onchange="toggleAutoTitles()"><span class="slider"></span></label>
       <div><div>After a scan, look for titles I'm missing</div><div class="sheet-help">At most once a week. Claude reads the job titles your scan skipped and tells you if any fit you. About 10 to 20 cents each time. Nothing is added until you say so.</div></div>
+    </div>
+    <div class="sheet-row">
+      <label class="toggle-switch"><input type="checkbox" id="healToggle" onchange="toggleHeal()"><span class="slider"></span></label>
+      <div><div>Keep my company list healthy</div><div class="sheet-help">After a scan, if a company's job board has been empty for two scans, looks for where it moved on Greenhouse, Lever and Ashby. It switches over when it's clearly the same company, and asks you when it isn't. Free, no API key.</div></div>
     </div>
     <div class="countdown-bar" id="countdownBar"><div class="countdown-fill" id="countdownFill" style="width:100%"></div></div>
   
