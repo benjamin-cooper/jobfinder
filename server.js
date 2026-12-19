@@ -196,6 +196,33 @@ function writeStore(data) {
   fs.renameSync(tmp, STORE_FILE);
 }
 
+// ── Daily backup of what can't be rebuilt by a scan ──────────────────────────
+// Statuses, applied/saved/dismissed lists and the browser-only settings are small and exist nowhere else. Once a day
+// they are copied to backups/tracking-YYYY-MM-DD.json (the newest 14 are kept). A day's file is never overwritten by a
+// later, possibly emptied, store, except to add the browser settings when they arrive after the first copy.
+const BACKUP_DIR = path.join(STORE_DIR, 'backups');
+const BACKUP_KEYS = ['jf_favs', 'jf_dismissed', 'jf_applied', 'jf_status', 'jf_saved_details', 'jf_dismiss_reasons',
+  'jf_posting_watch', 'jf_dismiss_signals', 'jf_browser_settings'];
+function backupTracking() {
+  try {
+    const store = readStore();
+    const out = {};
+    for (const k of BACKUP_KEYS) if (store[k] !== undefined && store[k] !== null) out[k] = store[k];
+    if (!Object.keys(out).length) return;
+    fs.mkdirSync(BACKUP_DIR, { recursive: true });
+    const f = path.join(BACKUP_DIR, `tracking-${new Date().toLocaleDateString('en-CA')}.json`);
+    if (fs.existsSync(f)) {
+      let old = {}; try { old = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { /* rewrite a damaged file */ }
+      if (!(out.jf_browser_settings && !old.jf_browser_settings)) return;
+    }
+    const tmp = f + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(out));
+    fs.renameSync(tmp, f);
+    const old = fs.readdirSync(BACKUP_DIR).filter(n => /^tracking-\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort().slice(0, -14);
+    for (const n of old) fs.unlinkSync(path.join(BACKUP_DIR, n));
+  } catch (e) { console.warn('[backup] failed:', e.message); }
+}
+
 // Read body from request stream
 function readBody(req) {
   return new Promise((resolve, reject) => {
@@ -1194,6 +1221,9 @@ async function handle(req, res) {
 
   res.writeHead(404); res.end('Not found');
 }
+
+setTimeout(backupTracking, 20000).unref();
+setInterval(backupTracking, 3600000).unref();
 
 http.createServer(handle).listen(PORT, '127.0.0.1', () => {
   console.log(`  ➜  Backend: http://localhost:${PORT}`);

@@ -2131,7 +2131,7 @@ let _resumeKwsCache = null;      // lazily loaded, reset when localStorage chang
 // Keys stored on disk via local backend (no quota limits, survives browser clears)
 const DISK_KEYS = new Set(['jf_cache', 'jf_pool', 'jf_seen', 'jf_favs', 'jf_dismissed',
   'jf_applied', 'jf_status', 'jf_saved_details', 'jf_prev_urls', 'jf_dismiss_reasons',
-  'jf_scan_snapshot', 'jf_scan_snapshot_prev', 'jf_posting_watch', 'jf_dismiss_signals']);
+  'jf_scan_snapshot', 'jf_scan_snapshot_prev', 'jf_posting_watch', 'jf_dismiss_signals', 'jf_browser_settings']);
 const _disk = {}; // memory mirror loaded at startup
 let _diskOk = false;
 
@@ -3825,6 +3825,32 @@ async function checkDeadLinks(jobs, signal, { liveOnly = false } = {}) {
       }
     } catch(e) { console.warn('Failed to persist dead-link/location corrections:', e?.message); }
   }
+}
+
+// Settings, added titles, blocked companies and the profile live only in this browser. A copy goes to the disk store
+// (so the daily backup includes it), and a browser that has lost its data gets them back from that copy.
+// The API key is never copied.
+const _SETTINGS_SKIP = /^jf_(key|pool|seen|link_recheck|last_scan|last_ats_scan|dead_slugs|dead_slugs_ts|bad_gh_slugs|discover_runs|scan_snapshot|scan_snapshot_prev)$|cache/;
+function _browserSettings() {
+  const out = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i), v = localStorage.getItem(k);
+    if (k && k.startsWith('jf_') && !DISK_KEYS.has(k) && !_SETTINGS_SKIP.test(k) && v != null && v.length <= 300000) out[k] = v;
+  }
+  return out;
+}
+function syncBrowserSettings() {
+  const s = _browserSettings();
+  if (Object.keys(s).length < 5) return; // an emptied browser must not replace the copy
+  LS.set('jf_browser_settings', s);
+}
+// Returns true when it put settings back (the page then reloads to use them).
+function restoreBrowserSettings() {
+  const saved = _diskOk ? _disk.jf_browser_settings : null;
+  if (!saved || Object.keys(_browserSettings()).length >= 5) return false;
+  let n = 0;
+  for (const [k, v] of Object.entries(saved)) if (localStorage.getItem(k) == null && typeof v === 'string') { localStorage.setItem(k, v); n++; }
+  return n > 0;
 }
 
 // Results sit for days between scans, and a posting can close in that time. When the page opens, the best results get
@@ -7966,7 +7992,13 @@ try {
   }
 } catch {}
 
-_diskReady.then(() => { loadCache(); setTimeout(() => recheckTopLinks().catch(() => {}), 3000); });
+_diskReady.then(() => {
+  if (restoreBrowserSettings()) { location.reload(); return; }
+  loadCache();
+  setTimeout(() => recheckTopLinks().catch(() => {}), 3000);
+  setTimeout(syncBrowserSettings, 8000);
+  setInterval(syncBrowserSettings, 30 * 60 * 1000);
+});
 initKeyField();
 renderRolePresetChips();
 renderScanIndustryFilter();
