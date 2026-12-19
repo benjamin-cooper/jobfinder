@@ -3802,7 +3802,7 @@ function renderJobs(jobs, minSal, filteredOut = []) {
     if (rejects.length) {
       const gone = new Set(rejects);
       jobs = jobs.filter(j => !gone.has(j));
-      filteredOut = [...filteredOut, ...rejects.map(j => ({ title: j.title, company: j.company, url: j.url, location: j.location, _dropReason: 'Hard reject: ' + String(j.why || j.score_flag || 'Claude scored it 0').slice(0, 140) }))];
+      filteredOut = [...filteredOut, ...rejects.map(j => ({ title: j.title, company: j.company, url: j.url, location: j.location, _dropReason: 'Hard reject: ' + String(j.score_flag || j.why || 'Claude scored it 0').slice(0, 140) }))];
     }
   }
   droppedJobs = filteredOut;
