@@ -2911,6 +2911,31 @@ function toggleProgressLog() {
 // ── Job card renderer ──────────────────────────────────────────────────────
 function scoreToTier(s) { return s >= 75 ? 'high' : s >= 50 ? 'mid' : 'low'; }
 
+// Other open roles at the same company that also look worth a look, from the current results.
+const _SIBLING_MIN = 50;
+let _coMap = null;
+function _siblingsOf(j, dismissed) {
+  const key = _normCo(j.company);
+  if (!key) return [];
+  if (!_coMap || _coMap.src !== currentJobs || _coMap.dis !== dismissed) {
+    const by = new Map();
+    for (const x of currentJobs) {
+      if (!x.url || (x.score || 0) < _SIBLING_MIN || x._deadLink === true || dismissed.has(x.url)) continue;
+      const k = _normCo(x.company); if (!k) continue;
+      (by.get(k) || by.set(k, []).get(k)).push(x);
+    }
+    for (const l of by.values()) l.sort((a, b) => (b.score || 0) - (a.score || 0));
+    _coMap = { src: currentJobs, dis: dismissed, by };
+  }
+  return (_coMap.by.get(key) || []).filter(x => x.url !== j.url);
+}
+function showCompany(name) {
+  const box = document.getElementById('filterSearch');
+  if (box) box.value = name;
+  setFilterText(name);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+window.showCompany = showCompany;
 function jobCard(j, minSal, idx, ctx) {
   // Final-pass sanitize all AI-generated fields injected raw into HTML — catches anything that
   // slipped past renderJobs/loadCache pre-processing (e.g. cache load without a full re-scan).
@@ -3024,6 +3049,10 @@ function jobCard(j, minSal, idx, ctx) {
   const _ageVerb = !isNaN(_postedTs) ? 'Posted' : 'Found';
   const _age = _ageDays == null ? '' : `${_ageVerb} ${_ageDays <= 0 ? 'today' : _ageDays === 1 ? 'yesterday' : _ageDays + ' days ago'}`;
   const _ageOld = _ageDays != null && _ageDays >= 30;
+  const _sib = _siblingsOf(j, ctx ? ctx.dismissedSet : getSet(KEYS.dismissed));
+  const _alsoHere = _sib.length
+    ? `<div class="jc-also">Also at ${escapeHtml(stripHtml(String(j.company)))}: ${_sib.slice(0, 2).map(x => `<span title="${escapeHtml(stripHtml(String(x.title)))}">${escapeHtml(stripHtml(String(x.title)).slice(0, 48))} (${x.score})</span>`).join('; ')}${_sib.length > 2 ? `; ${_sib.length - 2} more` : ''}. <button class="jc-link" onclick="showCompany('${_jsStr(String(j.company))}')">Show this company</button></div>`
+    : '';
   const html = `<div class="job ${stateClasses}" id="job-${idx}" data-url="${escapeHtml(url)}" data-score="${score}">
     <div class="jc-score ${_scoreTier}" title="Overall fit: ${tierLabel}">${score}</div>
     <div class="jc-main">
@@ -3031,6 +3060,7 @@ function jobCard(j, minSal, idx, ctx) {
       <div class="job-co"><b>${j.company}</b>, ${j.location}${j.location_unverified ? '<span title="Location from aggregator, may differ from actual posting" class="jc-q">(?)</span>' : ''}${j.loc_note ? '<span class="jc-locnote">' + j.loc_note + '</span>' : ''}</div>
       <div class="why">${_toYou(j.why || '')}</div>
       ${j.score_flag && j.score_flag !== 'null' ? '<div class="jc-flag"><b>Gap:</b> ' + _toYou(j.score_flag) + '</div>' : ''}
+      ${_alsoHere}
     </div>
     <div class="jc-side">
       ${sal ? `<div class="sal">${sal}</div>${belowMin ? '<div class="jc-below">Under your minimum</div>' : ''}` : `<div class="jc-nosal">Pay not listed</div>${j.pay_guess_max ? `<div class="jc-payguess" title="Typical pay in ${j.pay_guess_n} of ${escapeHtml(j.company || 'this company')}'s other postings that list it. Not from this posting.">Likely ${fmtSal(j.pay_guess_min, j.pay_guess_max)}, from other ${escapeHtml(j.company || '')} postings</div>` : ''}<button class="jc-link" onclick="checkSalary(${idx}, '${_jsStr(url)}')">Check posting</button><span id="sal-check-${idx}" class="jc-salcheck"></span>`}
