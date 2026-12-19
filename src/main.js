@@ -3794,6 +3794,17 @@ async function checkDeadLinks(jobs, signal) {
 
 function renderJobs(jobs, minSal, filteredOut = []) {
   _ctxJobs = null; _ctx = null;
+  // A job Claude scored 0 is a hard reject (wrong field, sales quota, license needed). It goes to the filtered-out list,
+  // unless it is one you saved or applied to. Its verdict stays cached, so it is not scored again.
+  {
+    const keep = new Set([...getSet(KEYS.favs), ...getSet(KEYS.applied)]);
+    const rejects = jobs.filter(j => j.score === 0 && j._haikuScored && !keep.has(j.url));
+    if (rejects.length) {
+      const gone = new Set(rejects);
+      jobs = jobs.filter(j => !gone.has(j));
+      filteredOut = [...filteredOut, ...rejects.map(j => ({ title: j.title, company: j.company, url: j.url, location: j.location, _dropReason: 'Hard reject: ' + String(j.why || j.score_flag || 'Claude scored it 0').slice(0, 140) }))];
+    }
+  }
   droppedJobs = filteredOut;
   // Strip any residual HTML from all fields injected raw into card template — defensive catch-all.
   // why and description are always stripped unconditionally (no detection guard) to guarantee
@@ -4651,6 +4662,13 @@ const _levelOf = t => /\b(intern|junior|jr\.?|associate|entry|assistant|coordina
   : /\b(vp|vice president|chief|head of|svp|evp|director)\b/i.test(t) ? 'executive'
   : /\b(principal|staff|distinguished|fellow)\b/i.test(t) ? 'principal'
   : /\b(senior|sr\.?|lead)\b/i.test(t) ? 'senior' : 'mid';
+// Companies often post pay by level (Manager $165k, Senior Manager $219k), so estimates only borrow from the same level.
+const _payLevel = t => {
+  const w = String(t || '').toLowerCase();
+  const parts = [/\b(intern|internship)\b/, /\bassociate\b/, /\bmanager\b/, /\b(director|head of)\b/, /\b(vp|vice president|svp|evp|chief)\b/, /\bprincipal\b/, /\bstaff\b/, /\b(senior|sr\.?)\b/, /\blead\b/, /\b(junior|jr\.?)\b/]
+    .map((re, i) => re.test(w) ? i : -1).filter(i => i >= 0);
+  return parts.join('.');
+};
 const _titleKey = t => _normSkipTitle(String(t || '')).split(/[,–—-]/)[0].replace(/\s+/g, ' ').trim();
 let _ctx = null, _ctxJobs = null;
 // A scan passes the jobs it is scoring, so their pay counts too. Otherwise the saved results are used.
@@ -4672,14 +4690,16 @@ function _scoringCtx() {
     if (!(j.salary_max > 0) || !j.company) continue;
     const k = j.company.toLowerCase();
     if (!pay.has(k)) pay.set(k, []);
-    pay.get(k).push([j.salary_min || j.salary_max, j.salary_max]);
+    pay.get(k).push([j.salary_min || j.salary_max, j.salary_max, _payLevel(j.title)]);
   }
   return (_ctx = { src, counts, pay, nSignals: signals.length });
 }
-// The typical posted range at this company, from at least two of its other postings.
+// The typical posted range at this company for this level, from at least two of its other postings.
 function _payGuess(j) {
-  const list = _scoringCtx().pay.get((j.company || '').toLowerCase());
-  if (!list || list.length < 2) return null;
+  const lv = _payLevel(j.title);
+  if (!lv) return null; // no level word in the title: its pay could be anything at that company
+  const list = (_scoringCtx().pay.get((j.company || '').toLowerCase()) || []).filter(p => p[2] === lv);
+  if (list.length < 2) return null;
   const med = a => [...a].sort((x, y) => x - y)[(a.length - 1) >> 1]; // the lower middle, so a guess errs low
   return { min: med(list.map(p => p[0])), max: med(list.map(p => p[1])), n: list.length };
 }

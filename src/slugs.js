@@ -581,8 +581,6 @@ export let jazzhrSlugs = [
 // UKG Pro Recruiting — slug is "TENANT/BOARD-GUID" from recruiting.ultipro.com/{TENANT}/JobBoard/{GUID}
 export let ukgSlugs = [
   // Added 2026-12-18 (platform sweep): identity-checked from job titles on each board
-  ['Gray Media','GRA1017GRYT/ae441110-89bd-444d-8ad2-b76c7b9db7a9','Publishing & Media'],
-  ['Buffalo Sabres','HOC10001BFLO/4d61dcfa-1b56-4c81-b31a-0e36b69a57fa','Sports'],
 ];
 // Pinpoint — slug is the subdomain: {slug}.pinpointhq.com
 export let pinpointSlugs = [
