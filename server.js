@@ -1211,6 +1211,10 @@ async function handle(req, res) {
       return;
     }
 
+    if (req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(store[key] ?? null)); return;
+    }
+
     if (req.method === 'DELETE') {
       delete store[key];
       writeStore(store);

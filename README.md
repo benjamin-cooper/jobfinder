@@ -26,7 +26,7 @@ This downloads Job Finder into a `JobFinder` folder in your home directory, inst
 On Mac and Windows the installer also asks two optional questions (both default to no):
 
 - **Run in the background, starting when you log in.** Job Finder is then always at http://localhost:4173, without keeping Terminal or PowerShell open.
-- **Open it at 8am each day.** Opening the app is what starts its daily scan, so this keeps your list fresh even if you forget. It's skipped when Job Finder is already open in a tab.
+- **Open it at 8am each day.** Opening the app is what starts its daily scan, so this keeps your list fresh even if you forget. It only does anything while Daily scan is switched on in Settings, and it's skipped when Job Finder is already open in a tab.
 
 The installer prints how to turn these off again.
 
@@ -75,7 +75,7 @@ Workday-hosted job boards are currently blocked by Workday's bot protection. Emp
 | **Scan now** | Reads the job boards of every company you track, then has Claude score the new listings | A few cents |
 | **Also search the web** | Also asks Claude to search the web for jobs at companies you don't track yet | About 50 cents to $1 |
 
-Both can run once a day on their own: turn them on in Settings, Daily scan. A scan only runs while Job Finder is open in a browser tab, which is what the optional 8am opener is for. A tab left open for days still scans once a day.
+Both can run once a day on their own: turn them on in Settings, Daily scan. A scan only runs while Job Finder is open in a browser tab, which is what the optional 8am opener is for (it only acts while Daily scan is on). A tab left open for days still scans once a day.
 
 ## Privacy
 

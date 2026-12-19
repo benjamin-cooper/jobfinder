@@ -2131,7 +2131,7 @@ let _resumeKwsCache = null;      // lazily loaded, reset when localStorage chang
 // Keys stored on disk via local backend (no quota limits, survives browser clears)
 const DISK_KEYS = new Set(['jf_cache', 'jf_pool', 'jf_seen', 'jf_favs', 'jf_dismissed',
   'jf_applied', 'jf_status', 'jf_saved_details', 'jf_prev_urls', 'jf_dismiss_reasons',
-  'jf_scan_snapshot', 'jf_scan_snapshot_prev', 'jf_posting_watch', 'jf_dismiss_signals', 'jf_browser_settings']);
+  'jf_scan_snapshot', 'jf_scan_snapshot_prev', 'jf_posting_watch', 'jf_dismiss_signals', 'jf_browser_settings', 'jf_auto_scan']);
 const _disk = {}; // memory mirror loaded at startup
 let _diskOk = false;
 
@@ -2500,6 +2500,7 @@ function stopAuto() {
 function toggleATSAuto() {
   const on = document.getElementById('atsAutoToggle')?.checked;
   localStorage.setItem('jf_ats_auto', on ? '1' : '0');
+  LS.set('jf_auto_scan', !!on); // the morning opener reads this copy to know whether it may start anything
   updateATSAutoStatus();
 }
 
@@ -2512,8 +2513,8 @@ function updateATSAutoStatus() {
   el.textContent = hoursAgo < 1 ? 'Last scan just now.' : `Last scan ${hoursAgo} hour${hoursAgo === 1 ? '' : 's'} ago.`;
 }
 
-// The morning opener (scripts/morning.mjs) loads the page with ?scan=1: scan even if the daily switch is off,
-// since opening the app each morning was itself the choice. Read once, then tidy the address bar.
+// The morning opener (scripts/morning.mjs) loads the page with ?scan=1, and only when the daily scan is switched on.
+// Read once, then tidy the address bar.
 const _morningOpen = (() => {
   const p = new URLSearchParams(location.search);
   if (!p.has('scan')) return false;
@@ -2528,7 +2529,7 @@ function checkATSAutoRefresh() {
   if (toggle && enabled) toggle.checked = true;
   updateATSAutoStatus();
   const forced = _morningPending; _morningPending = false;
-  if (!enabled && !forced) return;
+  if (!enabled) return; // nothing scans by itself unless the daily scan is switched on
   const last = parseInt(localStorage.getItem('jf_last_ats_scan') || '0');
   const hoursSinceLast = (Date.now() - last) / 3600000;
   // 20h, not 24: a scan that ran at 8:05 yesterday should still run at 8:00 today.
@@ -2641,6 +2642,24 @@ function clearLog() {
   if (sum) sum.style.display = 'none';
 }
 
+// Which sources answered in the latest scan, as { label, ok, asked }. A source that mostly failed is named under the
+// scan summary, so a thin scan isn't mistaken for a quiet job market.
+let _scanHealth = [];
+function renderScanHealth(scanTs) {
+  const el = document.getElementById('scan-health');
+  if (!el) return;
+  const bad = (_scanHealth || []).filter(h => h.asked >= 3 && h.ok / h.asked < 0.7);
+  const parts = [];
+  if (bad.length) parts.push(`Some sources didn't fully answer: ${bad.map(h => `${h.label} (${h.ok} of ${h.asked} boards)`).join(', ')}. Jobs from them may be missing from this scan. Expand the log for details.`);
+  // Only meaningful when the daily scan is switched on; with it off, an old scan is expected.
+  if (scanTs && localStorage.getItem('jf_ats_auto') === '1') {
+    const days = Math.floor((Date.now() - scanTs) / 86400000);
+    if (days >= 2) parts.push(`The daily scan is on, but the last scan was ${days} days ago.`);
+  }
+  el.textContent = parts.join(' ');
+  el.style.display = parts.length ? 'block' : 'none';
+}
+
 function collapseLog(resultCount, droppedCount) {
   const log = document.getElementById('progress-log');
   const sum = document.getElementById('progress-summary');
@@ -2650,6 +2669,7 @@ function collapseLog(resultCount, droppedCount) {
   sum.textContent = `✓ Scan complete · ${resultCount} result${resultCount !== 1 ? 's' : ''}${dropPart} · expand log ▾`;
   sum.style.display = 'block';
   sum.dataset.open = 'false';
+  renderScanHealth(Date.now());
 }
 
 function toggleProgressLog() {
@@ -5378,6 +5398,8 @@ function loadCache() {
     _sumEl.style.display = 'block';
     _sumEl.dataset.open = 'false';
   }
+  _scanHealth = cached.scanHealth || [];
+  renderScanHealth(cached.ts);
   renderKwBar();
   applyView();
 }
@@ -5740,6 +5762,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
   // fixed clock, so it said "Almost done" while the scan was still fetching boards.
   let _boardsDone = 0, _boardsFailed = 0, _lastBoardTick = Date.now(), _keptPrevious = false;
   const _failedBoards = new Set(); // companies whose job board didn't answer this scan
+  _scanHealth = [];
   let _boardsTotal = 900;
   try { _boardsTotal = Math.max(50, _wizTrackedCount()); } catch {}
   _lastLogMsg = '';
@@ -6092,11 +6115,14 @@ async function runSearch(dryRun = false, atsOnly = false) {
       } catch (e) { if (e?.name !== 'AbortError') { failed.push(`${entry[0]} (${e?.message || 'error'})`); _failedBoards.add(entry[0]); } return []; }
     }))).flat();
     const _firstFew = (list, n) => list.slice(0, n).join(', ') + (list.length > n ? '…' : '');
-    const _logResponded = (label, ok, asked, matches, failed) =>
+    const _logResponded = (label, ok, asked, matches, failed) => {
+      _scanHealth.push({ label, ok, asked });
       logLine(`${label}: ${ok}/${asked} boards responded · ${matches} keyword matches${failed.length ? ` · ${failed.length} failed: ${_firstFew(failed, 5)}` : ''}`, ok === 0 ? 'warn' : 'done');
+    };
     // Greenhouse, Lever and Ashby also report boards that have jobs but none matching, so that is visible rather than silent.
     // `stats` holds [board, jobsOnBoard, passedKeywordFilter].
     const _logRead = (label, stats, failed) => {
+      _scanHealth.push({ label, ok: stats.length, asked: stats.length + failed.length });
       if (failed.length) logLine(`${label}: ${failed.length} board${failed.length > 1 ? 's' : ''} failed to fetch: ${_firstFew(failed, 8)}`, 'filtered');
       const tot = stats.reduce((a, s) => a + s[1], 0), kw = stats.reduce((a, s) => a + s[2], 0);
       const idle = stats.filter(s => s[1] > 0 && s[2] === 0);
@@ -6558,6 +6584,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
       }));
       if (_need.length) logLine(`Workday: fetched full descriptions for ${_wdDone}/${_need.length} new jobs${_wdFail ? ` (${_wdFail} unavailable)` : ''}`, _wdFail > _wdDone ? 'warn' : 'done');
     }
+    _scanHealth.push({ label: 'Workday', ok: _wdOk, asked: _wdFetch.length });
     logLine(`Workday: ${_wdOk}/${_wdFetch.length} boards responded · ${_wdRaw} raw jobs · ${rawWorkday.length} keyword matches${_wdErr ? ` · error: ${_wdErr}` : ''}`, _wdOk === 0 ? 'warn' : 'done');
 
     // Systems the server parses into one shape ({ jobs: [...] }), driven by the GENERIC_ATS registry.
@@ -7854,6 +7881,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
           ..._cached,
           progressLogHtml: _logEl ? _logEl.innerHTML : '',
           progressSummaryText: _sumEl ? _sumEl.textContent : '',
+          scanHealth: _scanHealth,
         });
       }
     } catch(e) { console.warn('Failed to persist progress log:', e?.message); }
@@ -7998,6 +8026,7 @@ try {
 
 _diskReady.then(() => {
   if (restoreBrowserSettings()) { location.reload(); return; }
+  { const on = localStorage.getItem('jf_ats_auto') === '1'; if (_disk.jf_auto_scan !== on) LS.set('jf_auto_scan', on); }
   loadCache();
   setTimeout(() => recheckTopLinks().catch(() => {}), 3000);
   setTimeout(syncBrowserSettings, 8000);
