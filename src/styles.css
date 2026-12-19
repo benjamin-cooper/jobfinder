@@ -705,3 +705,5 @@
   /* Settings field labels: the name reads first, its explanation sits quietly underneath */
   .settings-sheet .field > label:not(.checkbox-label), .settings-sheet .config-subsection-label { font-size: 15px; font-weight: 600; color: var(--text); letter-spacing: 0; }
   .settings-sheet .field > label:not(.checkbox-label) > .opt-muted { display: block; margin: 2px 0 0; font-size: 13px; font-weight: 400; color: var(--sub); line-height: 1.4; }
+
+.more-jobs { text-align: center; padding: 18px 0 8px; }

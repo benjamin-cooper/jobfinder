@@ -3142,6 +3142,27 @@ function renderSourceChips() {
   wrap.innerHTML = chip('all','All sources',listed.length) + chip('ats','Your companies',atsCt) + chip('web','The web',webCt);
 }
 
+const VIEW_CHUNK = 50;
+let _viewSig = '', _viewShown = VIEW_CHUNK, _viewRest = null, _moreObserver = null;
+const moreJobsHtml = left => `<div class="more-jobs" id="moreJobs"><button class="plain-btn" onclick="showMoreJobs()">Show ${Math.min(VIEW_CHUNK, left)} more jobs (${left} not shown yet)</button></div>`;
+function showMoreJobs() {
+  const box = document.getElementById('moreJobs'); const r = _viewRest;
+  if (!box || !r) return;
+  const next = r.filtered.slice(_viewShown, _viewShown + VIEW_CHUNK);
+  _viewShown += next.length;
+  const left = r.filtered.length - _viewShown;
+  box.insertAdjacentHTML('beforebegin', next.map(j => jobCard(j, r.minSal, r.jobIndexMap.get(j), r.ctx)).join(''));
+  if (left > 0) box.outerHTML = moreJobsHtml(left); else box.remove();
+  watchMoreJobs();
+}
+window.showMoreJobs = showMoreJobs;
+function watchMoreJobs() {
+  if (_moreObserver) _moreObserver.disconnect();
+  const box = document.getElementById('moreJobs');
+  if (!box || typeof IntersectionObserver === 'undefined') return;
+  _moreObserver = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) showMoreJobs(); }, { rootMargin: '600px' });
+  _moreObserver.observe(box);
+}
 function applyView() {
   const minSal = parseInt(document.getElementById('minSal')?.value) || 100000;
   const favs = getSet(KEYS.favs);
@@ -3232,7 +3253,13 @@ function applyView() {
       : '<div class="empty"><div class="empty-h">No results.</div><div class="empty-s">Try a new search.</div></div>';
   } else {
     const jobIndexMap = new Map(allKnownJobs.map((j, i) => [j, i]));
-    const cards = filtered.map(j => jobCard(j, minSal, jobIndexMap.get(j), jobCardCtx)).join('');
+    // Drawing every card at once put 66,000 elements on the page and Chrome flagged the tab for memory. The first
+    // chunk draws now and the rest loads as you scroll down. A change of tab or filter starts over from the top.
+    const sig = [currentView, activeIndustryFilter, activeSourceFilter, filterText, threshold, maxAge, _sortBy].join('|');
+    if (sig !== _viewSig) { _viewSig = sig; _viewShown = VIEW_CHUNK; }
+    _viewRest = { filtered, minSal, jobIndexMap, ctx: jobCardCtx };
+    const cards = filtered.slice(0, _viewShown).map(j => jobCard(j, minSal, jobIndexMap.get(j), jobCardCtx)).join('')
+      + (filtered.length > _viewShown ? moreJobsHtml(filtered.length - _viewShown) : '');
     html = cards || '<div class="empty"><div class="empty-h">All hidden.</div><div class="empty-s">Uncheck "hide seen" or restore dismissed jobs.</div></div>';
     // Append collapsed filtered section (only on 'all' tab, only if there are dropped jobs)
     if (droppedJobs.length && currentView === 'all') {
@@ -3254,6 +3281,7 @@ function applyView() {
     }
   }
   document.getElementById('results').innerHTML = html;
+  watchMoreJobs();
   renderIndustryChips();
   renderSourceChips();
   // Show filter bar whenever there are results
