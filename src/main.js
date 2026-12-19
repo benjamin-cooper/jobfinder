@@ -1338,6 +1338,122 @@ ${resumeText.slice(0, 1200)}`;
   }
 }
 
+// ── Find companies like these ───────────────────────────────────────────────
+// Starts from companies behind jobs you saved, applied to, or that scored high, asks Claude for similar ones, finds each
+// one's board on Greenhouse, Lever or Ashby, and lists the matches. Nothing is added until you tick it.
+let _similar = [];
+const _simSlugs = name => {
+  const c = String(name).toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9\s]/g, '').trim().split(/\s+/).filter(Boolean);
+  const noThe = c[0] === 'the' ? c.slice(1) : c;
+  return [...new Set([c.join(''), c.join('-'), noThe.join(''), noThe.join('-'), noThe.join('') + 'hq'])].filter(s => s.length >= 3);
+};
+async function findSimilarCompanies() {
+  const btn = document.getElementById('similarBtn'), out = document.getElementById('similarResults');
+  const say = h => { out.innerHTML = h; };
+  const apiKey = getKey();
+  if (!apiKey && !getProxyUrl()) { say('<span style="color:var(--muted)">Add your Anthropic API key first.</span>'); return; }
+  // Seeds: saved and applied jobs first, then the best-scoring ones.
+  const favs = getSet(KEYS.favs), applied = getSet(KEYS.applied), details = LS.get(KEYS.savedDetails) || {};
+  const seeds = new Map();
+  const addSeed = j => {
+    const k = _normCo(j?.company); if (!k || seeds.has(k)) return;
+    seeds.set(k, { name: String(j.company), industry: j.industry || '', titles: [] });
+  };
+  [...favs, ...applied].forEach(u => addSeed(details[u] || currentJobs.find(j => j.url === u)));
+  [...currentJobs].filter(j => (j.score || 0) >= 70).sort((a, b) => b.score - a.score).forEach(j => { if (seeds.size < 14) addSeed(j); });
+  for (const j of [...currentJobs, ...Object.values(details)]) { const s = seeds.get(_normCo(j.company)); if (s && s.titles.length < 2 && j.title && !s.titles.includes(j.title)) s.titles.push(j.title); }
+  if (seeds.size < 3) { say('<span style="color:var(--muted)">Save a few jobs first, or run a scan. This looks for companies like the ones behind jobs you saved, applied to, or that scored well.</span>'); return; }
+  const seedList = [...seeds.values()].slice(0, 14);
+  const known = new Set([...ghSlugs, ...levSlugs, ...ashbySlugs, ...workableSlugs, ...teamtailorSlugs, ...recruiteeSlugs, ...srSlugs].map(e => _normCo(e[0])));
+  try { const c = JSON.parse(localStorage.getItem('jf_custom_slugs') || '{}'); Object.values(c).forEach(a => Array.isArray(a) && a.forEach(e => known.add(_normCo(e[0])))); } catch {}
+  JSON.parse(localStorage.getItem('jf_suggested_companies') || '[]').forEach(n => known.add(_normCo(n)));
+  getBlockedCompanies().forEach(n => known.add(_normCo(n)));
+  const never = [excl('crypto') && /crypto|bitcoin|blockchain|web3|defi/i, excl('gambling') && /bet|casino|gambl|sportsbook|poker/i, TUNED && OWNER?.neverSuggest].filter(Boolean);
+  if (btn) { btn.disabled = true; btn.textContent = 'Asking Claude…'; }
+  say('<span style="color:var(--muted)">Asking Claude for companies like these…</span>');
+  const prompt = `A job seeker liked jobs at these companies:
+${seedList.map(s => `- ${s.name}${s.industry ? ' (' + s.industry + ')' : ''}${s.titles.length ? ': ' + s.titles.join('; ') : ''}`).join('\n')}
+
+Suggest up to 40 OTHER real companies that are similar in what they do and the kind of roles they hire for, and that are likely to use Greenhouse, Lever or Ashby for jobs. Smaller and niche companies are welcome.
+Rules: only companies you are highly confident exist exactly as named; omit anything uncertain. Do not suggest: ${[excl('crypto') && 'crypto', excl('gambling') && 'betting or gambling', 'weapons', 'surveillance', 'payday lending'].filter(Boolean).join(', ')}, or any company listed above.
+Return ONLY a JSON array: [{"name":"Company","like":"one of the listed companies it resembles"}]`;
+  try {
+    const res = await anthroFetch({ model: HAIKU_DEFAULT, max_tokens: 3000, messages: [{ role: 'user', content: prompt }] });
+    if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e?.error?.message || 'HTTP ' + res.status); }
+    const text = _respText(await res.json());
+    const m = text.match(/\[[\s\S]*\]/); if (!m) throw new Error("Claude didn't return a list");
+    const seen = new Set();
+    const cands = JSON.parse(m[0]).filter(x => x && typeof x.name === 'string').map(x => ({ name: x.name.trim(), like: String(x.like || '').slice(0, 60) }))
+      .filter(x => x.name.length >= 3 && x.name.length <= 70 && /[a-z]/i.test(x.name))
+      .filter(x => { const k = _normCo(x.name); if (!k || known.has(k) || seen.has(k) || never.some(re => re.test(x.name))) return false; seen.add(k); return true; })
+      .slice(0, 40);
+    localStorage.setItem('jf_suggested_companies', JSON.stringify([...new Set([...JSON.parse(localStorage.getItem('jf_suggested_companies') || '[]'), ...cands.map(c => c.name)])].slice(-400)));
+    if (!cands.length) { say('<span style="color:var(--muted)">Nothing new this time: every company Claude named is already tracked or was suggested before.</span>'); return; }
+    // Look for each company's board, a few at a time.
+    say(`<span style="color:var(--muted)">Claude named ${cands.length} companies. Looking for their job boards…</span>`);
+    const found = [], none = [];
+    let next = 0;
+    const work = async () => {
+      while (next < cands.length) {
+        const c = cands[next++], hit = await _simFindBoard(c.name);
+        if (hit) found.push({ ...c, ...hit }); else none.push(c.name);
+        await new Promise(r => setTimeout(r, 150));
+      }
+    };
+    await Promise.all([work(), work(), work()]);
+    _similar = found.sort((a, b) => b.count - a.count);
+    renderSimilar(none);
+  } catch (e) {
+    say(`<span style="color:var(--danger)">Couldn't get suggestions: ${escapeHtml(e.message)}</span>`);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Find companies like these'; }
+  }
+}
+// One company's board on Greenhouse, Lever or Ashby, by its exact name. Returns null when none is found.
+async function _simFindBoard(name) {
+  const co = _normCo(name);
+  for (const slug of _simSlugs(name)) {
+    for (const ats of ['gh', 'lever', 'ashby']) {
+      const url = ats === 'gh' ? `https://boards-api.greenhouse.io/v1/boards/${slug}/jobs` : ats === 'lever' ? `https://api.lever.co/v0/postings/${slug}?mode=json` : `https://api.ashbyhq.com/posting-api/job-board/${slug}`;
+      const r = await fetch(url).catch(() => null); if (!r || !r.ok) continue;
+      const d = await r.json().catch(() => null); if (!d) continue;
+      const jobs = ats === 'lever' ? (Array.isArray(d) ? d : []) : (d.jobs || d.jobBoard?.jobs || []);
+      if (!jobs.length) continue;
+      let confirmed = false;
+      if (ats === 'gh') {
+        const b = await fetch(`https://boards-api.greenhouse.io/v1/boards/${slug}`).then(x => x.ok ? x.json() : null).catch(() => null);
+        const bn = _normCo(b?.name); confirmed = !!bn && bn.length >= 3 && co.length >= 3 && (bn === co || bn.includes(co) || co.includes(bn));
+      } else {
+        const txt = jobs.slice(0, 10).map(j => _normCo(String(j.descriptionPlain || j.description || '').replace(/<[^>]+>/g, ' ') + ' ' + (j.text || j.title || '')));
+        confirmed = co.length >= 4 && txt.some(t => t.includes(co));
+      }
+      const titles = jobs.map(j => j.title || j.text).filter(Boolean);
+      return { ats, slug, count: jobs.length, confirmed, sample: titles.slice(0, 3) };
+    }
+  }
+  return null;
+}
+const _SIM_LABEL = { gh: 'Greenhouse', lever: 'Lever', ashby: 'Ashby' };
+function renderSimilar(none = []) {
+  const out = document.getElementById('similarResults'); if (!out) return;
+  if (!_similar.length) { out.innerHTML = '<span style="color:var(--muted)">None of the suggested companies has a job board on Greenhouse, Lever or Ashby that I could find.</span>'; return; }
+  out.innerHTML = _similar.map((c, i) => `<label style="display:flex;gap:8px;align-items:flex-start;margin-bottom:10px;line-height:1.5;cursor:pointer;">
+      <input type="checkbox" data-i="${i}" style="margin-top:4px;">
+      <span><b>${escapeHtml(c.name)}</b> <span style="color:var(--muted)">${c.like ? 'Like ' + escapeHtml(c.like) + '. ' : ''}${_SIM_LABEL[c.ats]}, ${c.count} open role${c.count === 1 ? '' : 's'}${c.confirmed ? '' : '. Check the roles before adding: I could not confirm this board is the same company'}.</span><br>
+      <span style="color:var(--muted)">For example: ${c.sample.map(escapeHtml).join('; ')}</span></span></label>`).join('')
+    + '<button class="btn-primary" style="margin-top:6px;" onclick="addSimilarCompanies()">Add selected companies</button>'
+    + (none.length ? `<div style="color:var(--muted);margin-top:10px;">No board found on Greenhouse, Lever or Ashby for: ${none.map(escapeHtml).join(', ')}. They may use another job platform.</div>` : '');
+}
+function addSimilarCompanies() {
+  const picked = [...document.querySelectorAll('#similarResults input[type=checkbox]:checked')].map(c => _similar[+c.dataset.i]).filter(Boolean);
+  if (!picked.length) return;
+  picked.forEach(c => addSlugToList(_SIM_LABEL[c.ats], c.name, c.slug, null));
+  _similar = [];
+  document.getElementById('similarResults').innerHTML = `<span style="color:var(--accent2)">Added ${picked.length} compan${picked.length === 1 ? 'y' : 'ies'}. Your next scan reads their boards.</span>`;
+}
+window.findSimilarCompanies = findSimilarCompanies;
+window.addSimilarCompanies = addSimilarCompanies;
+
 // After discovery: add only unambiguous matches — one board found for the company, the slug is the company's own name
 // (a guessed short slug like a first word can belong to a different company), and it has open jobs. The rest stay
 // listed with their Add buttons for the user to check.

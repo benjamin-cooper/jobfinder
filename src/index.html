@@ -400,7 +400,9 @@
           <input type="text" id="slugFinderInput" placeholder="Company names, or paste a job's Apply link (comma-separated)" style="flex:1;min-width:180px;font-family:'Source Sans 3',sans-serif;font-size:13px;" onkeydown="if(event.key==='Enter')findCompanySlugs()">
           <button onclick="findCompanySlugs()" class="btn-test">Look up</button>
           <button id="discoverBtn" onclick="discoverCompanies()" class="btn-cl">Suggest more companies</button>
+          <button id="similarBtn" onclick="findSimilarCompanies()" class="btn-cl">Find companies like these</button>
         </div>
+        <div id="similarResults" style="font-family:'Source Sans 3',sans-serif;font-size:12px;margin-top:8px;line-height:1.5;"></div>
         <div id="slugFinderResults" style="font-family:'Source Sans 3',sans-serif;font-size:11px;margin-top:8px;line-height:2;"></div>
         <div id="savedSlugsList" style="margin-top:10px;"></div>
         <div style="margin-top:6px;">
