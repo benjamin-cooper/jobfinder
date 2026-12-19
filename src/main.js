@@ -2911,6 +2911,43 @@ function toggleProgressLog() {
 // ── Job card renderer ──────────────────────────────────────────────────────
 function scoreToTier(s) { return s >= 75 ? 'high' : s >= 50 ? 'mid' : 'low'; }
 
+// ── Company hiring pulse ────────────────────────────────────────────────────
+// Each scan records, per company board, how many roles are open and how many were posted in the last 30 days.
+// A card says so only when that is unusual: a burst of postings, a board with nothing new, or a clear change in open roles.
+let _pulseMap = null;
+function recordPulse(statSets) {
+  try {
+    const now = Date.now(), store = JSON.parse(localStorage.getItem('jf_pulse') || '{}');
+    for (const stats of statSets) for (const [name, total, , recent] of stats) {
+      const k = _normCo(name);
+      if (!k || !(total > 0) || recent == null) continue;
+      const e = store[k] || { hist: [] };
+      e.n = total; e.r = recent; e.ts = now;
+      if (!e.hist.length || now - e.hist[e.hist.length - 1][0] > 3 * 86400000) e.hist.push([now, total]);
+      e.hist = e.hist.slice(-16);
+      store[k] = e;
+    }
+    for (const k of Object.keys(store)) if (now - store[k].ts > 90 * 86400000) delete store[k];
+    localStorage.setItem('jf_pulse', JSON.stringify(store));
+    _pulseMap = null;
+  } catch (e) { console.warn('[pulse]', e?.message); }
+}
+function _pulseNote(company) {
+  if (!_pulseMap) { try { _pulseMap = JSON.parse(localStorage.getItem('jf_pulse') || '{}'); } catch { _pulseMap = {}; } }
+  const e = _pulseMap[_normCo(company)];
+  if (!e || !(e.n >= 8)) return '';
+  const parts = [];
+  if (e.r >= 6 && e.r / e.n >= 0.5) parts.push(`Posted ${e.r} of its ${e.n} open roles in the last 30 days.`);
+  else if (e.r === 0) parts.push(`Nothing new posted here in 30 days (${e.n} open roles).`);
+  // Open roles now against a reading 3 to 8 weeks old.
+  const old = (e.hist || []).filter(h => e.ts - h[0] >= 21 * 86400000 && e.ts - h[0] <= 60 * 86400000).pop();
+  if (old && Math.abs(e.n - old[1]) >= 5 && Math.abs(e.n - old[1]) / old[1] >= 0.25) {
+    const wk = Math.round((e.ts - old[0]) / (7 * 86400000));
+    parts.push(`Open roles ${e.n > old[1] ? 'up' : 'down'} from ${old[1]} to ${e.n} over ${wk} weeks.`);
+  }
+  return parts.join(' ');
+}
+
 // Other open roles at the same company that also look worth a look, from the current results.
 const _SIBLING_MIN = 50;
 let _coMap = null;
@@ -3053,6 +3090,7 @@ function jobCard(j, minSal, idx, ctx) {
   const _alsoHere = _sib.length
     ? `<div class="jc-also">Also at ${escapeHtml(stripHtml(String(j.company)))}: ${_sib.slice(0, 2).map(x => `<span title="${escapeHtml(stripHtml(String(x.title)))}">${escapeHtml(stripHtml(String(x.title)).slice(0, 48))} (${x.score})</span>`).join('; ')}${_sib.length > 2 ? `; ${_sib.length - 2} more` : ''}. <button class="jc-link" onclick="showCompany('${_jsStr(String(j.company))}')">Show this company</button></div>`
     : '';
+  const _pulse = _pulseNote(j.company);
   const html = `<div class="job ${stateClasses}" id="job-${idx}" data-url="${escapeHtml(url)}" data-score="${score}">
     <div class="jc-score ${_scoreTier}" title="Overall fit: ${tierLabel}">${score}</div>
     <div class="jc-main">
@@ -3061,6 +3099,7 @@ function jobCard(j, minSal, idx, ctx) {
       <div class="why">${_toYou(j.why || '')}</div>
       ${j.score_flag && j.score_flag !== 'null' ? '<div class="jc-flag"><b>Gap:</b> ' + _toYou(j.score_flag) + '</div>' : ''}
       ${_alsoHere}
+      ${_pulse ? `<div class="jc-also jc-pulse">${escapeHtml(_pulse)}</div>` : ''}
     </div>
     <div class="jc-side">
       ${sal ? `<div class="sal">${sal}</div>${belowMin ? '<div class="jc-below">Under your minimum</div>' : ''}` : `<div class="jc-nosal">Pay not listed</div>${j.pay_guess_max ? `<div class="jc-payguess" title="Typical pay in ${j.pay_guess_n} of ${escapeHtml(j.company || 'this company')}'s other postings that list it. Not from this posting.">Likely ${fmtSal(j.pay_guess_min, j.pay_guess_max)}, from other ${escapeHtml(j.company || '')} postings</div>` : ''}<button class="jc-link" onclick="checkSalary(${idx}, '${_jsStr(url)}')">Check posting</button><span id="sal-check-${idx}" class="jc-salcheck"></span>`}
@@ -4105,7 +4144,7 @@ async function checkDeadLinks(jobs, signal, { liveOnly = false } = {}) {
 // Settings, added titles, blocked companies and the profile live only in this browser. A copy goes to the disk store
 // (so the daily backup includes it), and a browser that has lost its data gets them back from that copy.
 // The API key is never copied.
-const _SETTINGS_SKIP = /^jf_(key|pool|seen|board_empty|title_suggestions|last_title_check|link_recheck|last_scan|last_ats_scan|dead_slugs|dead_slugs_ts|bad_gh_slugs|discover_runs|scan_snapshot|scan_snapshot_prev)$|cache/;
+const _SETTINGS_SKIP = /^jf_(key|pool|seen|pulse|board_empty|title_suggestions|last_title_check|link_recheck|last_scan|last_ats_scan|dead_slugs|dead_slugs_ts|bad_gh_slugs|discover_runs|scan_snapshot|scan_snapshot_prev)$|cache/;
 function _browserSettings() {
   const out = {};
   for (let i = 0; i < localStorage.length; i++) {
@@ -6386,9 +6425,11 @@ async function runSearch(dryRun = false, atsOnly = false) {
       const idle = stats.filter(s => s[1] > 0 && s[2] === 0);
       logLine(`${label}: ${stats.length} boards read, ${tot} jobs listed, ${kw} matched keywords; ${idle.length} board${idle.length === 1 ? '' : 's'} had jobs but no keyword match${idle.length ? ' (' + _firstFew(idle.map(s => `${s[0]} ${s[1]}`), 6) + ')' : ''}`, 'filtered');
     };
-    const _matching = (stats, name, all, titleOf) => {
+    const _matching = (stats, name, all, titleOf, postedOf) => {
       const kept = all.filter(j => _wanted(titleOf(j)));
-      stats.push([name, all.length, kept.length]);
+      const cut = Date.now() - 30 * 86400000;
+      const recent = postedOf ? all.filter(j => { const t = new Date(postedOf(j)).getTime(); return t > cut && t <= Date.now() + 86400000; }).length : null;
+      stats.push([name, all.length, kept.length, recent]);
       return kept;
     };
 
@@ -6400,7 +6441,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
       gone: (r, [, slug]) => r.status === 404 && !!_newDeadGh.add(slug),
       read: async (r, [name, slug, ind]) => {
         const all = (await r.json()).jobs || [];
-        return _matching(_ghStats, name, all, j => j.title)
+        return _matching(_ghStats, name, all, j => j.title, j => j.first_published)
           .filter(j => !_buildLocRe().test((j.location?.name || '').toLowerCase()))
           .filter(j => _reachable(j.location?.name))
           .map(j => {
@@ -6431,7 +6472,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
       gone: (r, [, slug]) => r.status === 404 && !!_newDeadLev.add(slug),
       read: async (r, [name, , ind]) => {
         const d = await r.json();
-        return _matching(_levStats, name, Array.isArray(d) ? d : [], j => j.text)
+        return _matching(_levStats, name, Array.isArray(d) ? d : [], j => j.text, j => j.createdAt)
           .filter(j => {
             const t = getEmpTypes();
             const commit = (j.categories?.commitment || '').toLowerCase();
@@ -6485,7 +6526,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
         const d = await r.json();
         // A board found by its ID carries no company name, so use the one the board itself gives.
         const name = d.boardName && (/agency board\)$/.test(name0) || name0.toLowerCase().replace(/[^a-f0-9]/g, '') === slug.toLowerCase().replace(/[^a-f0-9]/g, '')) ? d.boardName : name0;
-        return _matching(_ashbyStats, name, d.jobBoard?.jobs || d.jobs || [], j => j.title)
+        return _matching(_ashbyStats, name, d.jobBoard?.jobs || d.jobs || [], j => j.title, j => j.publishedAt)
           .filter(j => {
             const t = getEmpTypes();
             const et = (j.employmentType || '').toLowerCase();
@@ -7220,6 +7261,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
     if (_skippedTotal) {
       logLine(`Skipped ${_skippedTotal} cached-dead slug${_skippedTotal > 1 ? 's' : ''} (GH ${_deadGh.size} · Lever ${_deadLev.size} · Ashby ${_deadAshby.size} · Workday ${_deadWd.size} · Personio ${_deadPersonio.size}${GENERIC_ATS.map(a => ` · ${a.label} ${_gDead[a.key].size}`).join('')})`, 'filtered');
     }
+    if (!dryRun && !_keptPrevious) recordPulse([_ghStats, _levStats, _ashbyStats]);
     if (!dryRun && !_keptPrevious && localStorage.getItem('jf_heal') === '1') {
       trackBoardHealth([
         { ats: 'gh', fetched: _ghFetch, stats: _ghStats, gone: _newDeadGh },
