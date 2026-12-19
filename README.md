@@ -64,7 +64,7 @@ Everything else lives in **Settings**, top right.
 - **Get more suggestions:** click Suggest more companies in Settings, Companies. Each run looks at a different slice of companies.
 - **Limit the scan to some industries:** use Settings, Which jobs you see, Industries.
 - **Choose which titles get through:** use Settings, Which jobs you see, Role focus. "My profile titles" uses your search profile. Design, Engineering, Marketing and other presets are also there.
-- **Find jobs listed under names you don't search for:** after a scan, click Find titles I'm missing in Settings, Resume and profile. Claude reads the job titles that scan skipped, compares them with your search profile, and suggests groups of titles that fit, with real examples. Nothing is added until you tick it, and you can remove added titles later. A run costs a few cents.
+- **Find jobs listed under names you don't search for:** after a scan, click Find titles I'm missing in Settings, Resume and profile. Claude reads the job titles that scan skipped, compares them with your search profile, and suggests groups of titles that fit, with real examples. Nothing is added until you tick it, and you can remove added titles later. A run costs a few cents. To have it run by itself after a scan (at most once a week), switch on After a scan, look for titles I'm missing in Settings. It leaves a note under the scan summary, and still adds nothing until you approve.
 
 Workday-hosted job boards are currently blocked by Workday's bot protection. Employers that only post on Workday won't show up, so check those companies' career sites yourself.
 

@@ -364,15 +364,18 @@ function removeAddedTitle(kind, phrase) {
   renderAddedTitles(); _rescoreAll();
 }
 
-async function findMissingTitles() {
+// auto: the after-scan run. It says nothing in Settings if it can't run, and keeps what it finds for the note under the scan summary.
+async function findMissingTitles(auto = false) {
+  auto = auto === true;
   const out = document.getElementById('titleFinderResults');
   const btn = document.getElementById('titleFinderBtn');
+  const say = html => { if (!auto) out.innerHTML = html; };
   let stored = null;
   try { stored = JSON.parse(localStorage.getItem('jf_skipped_titles') || 'null'); } catch {}
-  if (!stored || !stored.titles?.length) { out.innerHTML = '<span class="opt-muted">Run a scan first. The suggestions come from the job titles your last scan skipped.</span>'; return; }
-  if (!getKey() && !getProxyUrl()) { out.innerHTML = '<span class="opt-muted">Add your Anthropic API key in Settings first.</span>'; return; }
+  if (!stored || !stored.titles?.length) { say('<span class="opt-muted">Run a scan first. The suggestions come from the job titles your last scan skipped.</span>'); return; }
+  if (!getKey() && !getProxyUrl()) { say('<span class="opt-muted">Add your Anthropic API key in Settings first.</span>'); return; }
   const profile = (localStorage.getItem('jf_profile_summary') || '').trim() || (document.getElementById('resume')?.value || '').trim().slice(0, 4000);
-  if (!profile) { out.innerHTML = '<span class="opt-muted">Add your resume first, so Claude knows what fits you.</span>'; return; }
+  if (!profile) { say('<span class="opt-muted">Add your resume first, so Claude knows what fits you.</span>'); return; }
   // Drop anything the filter would now keep (titles added since that scan).
   const kw = getActiveRolePreset().kwRe;
   const pool = stored.titles.filter(([t]) => !kw.test(t));
@@ -381,7 +384,7 @@ async function findMissingTitles() {
   const PART = 2500, parts = [];
   for (let i = 0; i < pool.length; i += PART) parts.push(pool.slice(i, i + PART));
   btn.disabled = true; btn.textContent = 'Asking Claude…';
-  const status = msg => { out.innerHTML = '<span class="opt-muted">' + msg + '</span>'; };
+  const status = msg => { if (!auto) out.innerHTML = '<span class="opt-muted">' + msg + '</span>'; };
   status('Reading ' + pool.length.toLocaleString() + ' skipped titles against your profile' + (parts.length > 1 ? ', in ' + parts.length + ' parts' : '') + '…');
   const JSON_SHAPE = '{"groups":[{"name":"","why":"","fit":"strong","phrases":[""]}]}';
   const RULES = `For each group give:
@@ -450,9 +453,16 @@ Reply with only JSON: ${JSON_SHAPE}`;
       const hits = re ? pool.filter(([t]) => re.test(t)) : [];
       return { name: String(g.name || 'Other titles'), why: _toYou(String(g.why || '')), fit: g.fit === 'strong' ? 'strong' : 'maybe', phrases, openings: hits.reduce((n, [, c]) => n + c, 0), examples: hits.slice(0, 4).map(([t]) => t) };
     }).filter(g => g.phrases.length && g.openings);
+    localStorage.setItem('jf_last_title_check', Date.now());
+    if (auto) {
+      if (_titleSuggestions.length) localStorage.setItem('jf_title_suggestions', JSON.stringify({ at: stored.at, groups: _titleSuggestions }));
+      else localStorage.removeItem('jf_title_suggestions');
+      renderTitleNote();
+    }
     renderTitleSuggestions(stored.at);
   } catch (e) {
-    out.innerHTML = `<span class="err">Couldn't get suggestions: ${_escH(e.message)}</span>`;
+    if (!auto) out.innerHTML = `<span class="err">Couldn't get suggestions: ${_escH(e.message)}</span>`;
+    else console.warn('[titles] after-scan check failed:', e?.message);
   } finally {
     btn.disabled = false; btn.textContent = 'Find titles I\'m missing';
   }
@@ -472,6 +482,42 @@ function renderTitleSuggestions(at) {
       </span>
     </label>`).join('') + '<button class="btn-primary" style="margin-top:10px;" onclick="addSuggestedTitles()">Add selected titles</button>';
 }
+// The note under the scan summary, from the last after-scan check.
+function renderTitleNote() {
+  const el = document.getElementById('title-note');
+  if (!el) return;
+  let s = null; try { s = JSON.parse(localStorage.getItem('jf_title_suggestions') || 'null'); } catch {}
+  const a = getAddedTitles(), have = new Set([...a.strong, ...a.good]);
+  const groups = (s?.groups || []).filter(g => g.phrases?.some(p => !have.has(p)) && g.openings);
+  if (!groups.length) { el.style.display = 'none'; el.textContent = ''; return; }
+  const n = groups.reduce((t, g) => t + g.openings, 0);
+  el.innerHTML = `<span>${groups.length} group${groups.length === 1 ? '' : 's'} of job titles your scan skipped may fit you (about ${n} opening${n === 1 ? '' : 's'}).</span> <button class="plain-btn" onclick="reviewTitleSuggestions()">Review</button> <button class="plain-btn" onclick="dismissTitleSuggestions()">Dismiss</button>`;
+  el.style.display = 'block';
+}
+function reviewTitleSuggestions() {
+  let s = null; try { s = JSON.parse(localStorage.getItem('jf_title_suggestions') || 'null'); } catch {}
+  if (!_titleSuggestions.length && s?.groups) _titleSuggestions = s.groups;
+  openSettings();
+  renderTitleSuggestions(s?.at);
+  document.getElementById('titleFinderResults')?.scrollIntoView({ block: 'center' });
+}
+function dismissTitleSuggestions() {
+  localStorage.removeItem('jf_title_suggestions');
+  _titleSuggestions = [];
+  const out = document.getElementById('titleFinderResults'); if (out) out.innerHTML = '';
+  renderTitleNote();
+}
+function toggleAutoTitles() {
+  localStorage.setItem('jf_auto_titles', document.getElementById('autoTitlesToggle')?.checked ? '1' : '0');
+}
+// After a finished scan, if switched on: look for missing titles at most once a week.
+function maybeAutoTitleCheck() {
+  if (localStorage.getItem('jf_auto_titles') !== '1') return;
+  if (Date.now() - (+localStorage.getItem('jf_last_title_check') || 0) < 7 * 86400000) return;
+  let stored = null; try { stored = JSON.parse(localStorage.getItem('jf_skipped_titles') || 'null'); } catch {}
+  if (!stored?.at || Date.now() - stored.at > 15 * 60000) return; // this scan didn't record its skipped titles
+  findMissingTitles(true).catch(() => {});
+}
 function addSuggestedTitles() {
   const picked = [...document.querySelectorAll('#titleFinderResults input[type=checkbox]:checked')].map(c => _titleSuggestions[+c.dataset.i]).filter(Boolean);
   if (!picked.length) return;
@@ -482,6 +528,7 @@ function addSuggestedTitles() {
   localStorage.setItem('jf_added_titles', JSON.stringify(a));
   _updateProfileTitles(strong, good, true);
   _titleSuggestions = [];
+  localStorage.removeItem('jf_title_suggestions'); renderTitleNote();
   document.getElementById('titleFinderResults').innerHTML = `<span class="opt-muted">Added ${strong.length + good.length} title${strong.length + good.length === 1 ? '' : 's'} to your role filter and search profile. Your next scan picks them up.</span>`;
   renderAddedTitles(); _rescoreAll();
 }
@@ -514,6 +561,9 @@ function addTypedTitles() {
 }
 window.addTypedTitles = addTypedTitles;
 window.findMissingTitles = findMissingTitles;
+window.reviewTitleSuggestions = reviewTitleSuggestions;
+window.dismissTitleSuggestions = dismissTitleSuggestions;
+window.toggleAutoTitles = toggleAutoTitles;
 window.addSuggestedTitles = addSuggestedTitles;
 window.removeAddedTitle = removeAddedTitle;
 
@@ -3880,7 +3930,7 @@ async function checkDeadLinks(jobs, signal, { liveOnly = false } = {}) {
 // Settings, added titles, blocked companies and the profile live only in this browser. A copy goes to the disk store
 // (so the daily backup includes it), and a browser that has lost its data gets them back from that copy.
 // The API key is never copied.
-const _SETTINGS_SKIP = /^jf_(key|pool|seen|link_recheck|last_scan|last_ats_scan|dead_slugs|dead_slugs_ts|bad_gh_slugs|discover_runs|scan_snapshot|scan_snapshot_prev)$|cache/;
+const _SETTINGS_SKIP = /^jf_(key|pool|seen|title_suggestions|last_title_check|link_recheck|last_scan|last_ats_scan|dead_slugs|dead_slugs_ts|bad_gh_slugs|discover_runs|scan_snapshot|scan_snapshot_prev)$|cache/;
 function _browserSettings() {
   const out = {};
   for (let i = 0; i < localStorage.length; i++) {
@@ -5430,6 +5480,7 @@ function loadCache() {
   }
   _scanHealth = cached.scanHealth || [];
   renderScanHealth(cached.ts);
+  renderTitleNote();
   renderKwBar();
   applyView();
 }
@@ -7942,6 +7993,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
     updateScanStatus();
     updateATSAutoStatus();
     _saveSkippedTitles();
+    if (!dryRun && !_keptPrevious) maybeAutoTitleCheck();
     _scanBtnsIdle();
     document.getElementById('stopBtn').style.display = 'none';
   }
@@ -8105,6 +8157,7 @@ if (_savedProxy) {
   if (proxyStatus) { proxyStatus.textContent = 'Proxy active: ' + _savedProxy; proxyStatus.style.color = 'var(--accent2)'; }
 }
 checkATSAutoRefresh();
+{ const t = document.getElementById('autoTitlesToggle'); if (t) t.checked = localStorage.getItem('jf_auto_titles') === '1'; }
 async function checkForUpdate() {
   try {
     const r = await fetch(`${BACKEND}/api/version`);
