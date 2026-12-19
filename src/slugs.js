@@ -3,6 +3,8 @@
 // backward compatibility while we migrate. Future PRs can `import` from here.
 
 export let ghSlugs = [
+  // Moved here 2026-12-19 from boards that now return nothing (tracked-board audit)
+  ['Vercel','vercel','Tech'],['Mercury','mercury','Financial Data'],['Appen','appen','AI / ML'],
   // Added 2026-12-19 (coverage check of companies near the target work): identity-verified from job titles
   ['Bankrate','bankrate','Financial Data'],['Freenome','freenome','Health & Wellness Tech'],['Modern Health','modernhealth','Health & Wellness Tech'],['Natera','natera','Health & Wellness Tech'],['Omada Health','omadahealth','Health & Wellness Tech'],['PathAI','pathai','Health & Wellness Tech'],['Qventus','qventus','Health & Wellness Tech'],['Suki','suki','Health & Wellness Tech'],['The Motley Fool','themotleyfool','Publishing & Media'],['Truveta','truveta','Health & Wellness Tech'],
   ['Flatiron Health','flatironhealth','Health & Wellness Tech'],['Komodo Health','komodohealth','Health & Wellness Tech'],['OpenTable','opentable','Tech'],
@@ -40,7 +42,7 @@ export let ghSlugs = [
   ['Discord','discord'],['Twitch','twitch'],['Roblox','roblox'],
   ['Fandom','fandom'],['Crunchyroll','crunchyroll'],['Bungie','bungie'],
   ['Scopely','scopely'],['Riot Games','riotgames'],
-  ['HoYoverse','hoyoverse','Gaming'],['Rockstar Games','rockstargames','Gaming'],
+  ['Rockstar Games','rockstargames','Gaming'],
   // Consumer tech / social / community
   ['Reddit','reddit'],['Pinterest','pinterest'],['Duolingo','duolingo'],
   ['Airbnb','airbnb'],['Instacart','instacart'],
@@ -89,7 +91,7 @@ export let ghSlugs = [
   ['Asana','asana'],['Dropbox','dropbox'],
   // Gig / marketplace / commerce
   ['Upwork','upwork'],['GoFundMe','gofundme'],['Tripadvisor','tripadvisor'],
-  ['Mercari','mercari'],['Poshmark','poshmark'],
+  ['Mercari','mercari'],
   ['StockX','stockx'],['GOAT','goatgroup'],  // Fintech
   ['Affirm','affirm'],['Chime','chime'],['Brex','brex'],  // E-commerce / marketplace
       // Search & discovery / knowledge management / personalization
@@ -105,7 +107,7 @@ export let ghSlugs = [
         ['2U / edX','2u','EdTech'],
   ['Udacity','udacity','EdTech'],['General Assembly','generalassembly','EdTech'],
   // Productivity / creator tools
-  ['Webflow','webflow'],['Airtable','airtable'],  // Consumer tech extras
+  ['Airtable','airtable'],  // Consumer tech extras
     // B2B / CRM
     // Open knowledge / nonprofit / civic tech
   ['Wikimedia Foundation','wikimedia'],['Mozilla','mozilla'],
@@ -153,7 +155,7 @@ export let ghSlugs = [
     // Gaming extras
     // Entertainment / media extras
       // Creator economy / EdTech
-  ['Thinkific','thinkific'],
+  
   // Marketplace data
     // Video infrastructure
     // AI / data extras
@@ -168,7 +170,7 @@ export let ghSlugs = [
     // Creator economy / newsletters
       // Travel
     // Analytics / research
-    ['SurveyMonkey','surveymonkey'],
+    
   // AI annotation
     // Music hardware / speakers
     // Music data / analytics startups
@@ -248,7 +250,7 @@ export let levSlugs = [
     ['Warner Music Group','wmg','Music'],
   // Gaming
   ['Kabam','kabam'],['VRChat','vrchat','Gaming'],
-  ['WHOOP','whoop'],['The Athletic','theathletic'],  // Consumer tech / wellness
+  ['The Athletic','theathletic'],  // Consumer tech / wellness
   ['AllTrails','alltrails','Sports'],  // Media / publishing
     ['Morning Brew','morningbrew','Publishing'],
   ['SFMOMA','sfmoma','Arts'],  // E-commerce / marketplace
@@ -260,7 +262,7 @@ export let levSlugs = [
   // Data quality / observability
     // AI / ML tools
     // Annotation / AI training data
-  ['Appen','appen'],  // Trust & safety
+    // Trust & safety
     // AI content
     // Search / personalization
   ['Lucidworks','lucidworks'],
@@ -292,6 +294,7 @@ export let levSlugs = [
 
 export let ashbySlugs = [
   // Added 2026-12-19: identity-verified from job titles
+  ['Webflow','webflow','Tech'],
   ['Color Health','color-health','Health & Wellness Tech'],['Commure','Commure','Health & Wellness Tech'],['Elicit','elicit','AI / ML'],['Insitro','insitro','Health & Wellness Tech'],['Nabla','nabla','Health & Wellness Tech'],['Notable','notable','Health & Wellness Tech'],['People Data Labs','people-data-labs','Tech'],['Rula','rula','Health & Wellness Tech'],['SonderMind','Sondermind','Health & Wellness Tech'],['Sprig','sprig','Tech'],['Tennr','tennr','Health & Wellness Tech'],['Wheel','wheel','Health & Wellness Tech'],['Zus Health','zus-health','Health & Wellness Tech'],
   ['Benchling','benchling','Tech'],['NerdWallet','nerdwallet','Financial Data'],
   ['tonies GmbH','tonies'],  // moved off Personio, identity-checked 2026-12-16
@@ -337,10 +340,10 @@ export let ashbySlugs = [
   ['Notion','notion'],['Replit','replit'],
   // Research & insights tools
   ['Dovetail','dovetail'],
-  ['Linear','linear'],['Vercel','vercel'],
+  ['Linear','linear'],
   // Mission-driven / PBC
     // Fintech / consumer
-  ['Mercury','mercury'],['Ramp','ramp'],
+  ['Ramp','ramp'],
   // AI infra / tools
   ['ElevenLabs','elevenlabs'],['LangChain','langchain'],
   // News & media tech
