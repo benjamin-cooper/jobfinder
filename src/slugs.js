@@ -4,6 +4,7 @@
 
 export let ghSlugs = [
   // Added 2026-12-19 (coverage check of companies near the target work): identity-verified from job titles
+  ['Bankrate','bankrate','Financial Data'],['Freenome','freenome','Health & Wellness Tech'],['Modern Health','modernhealth','Health & Wellness Tech'],['Natera','natera','Health & Wellness Tech'],['Omada Health','omadahealth','Health & Wellness Tech'],['PathAI','pathai','Health & Wellness Tech'],['Qventus','qventus','Health & Wellness Tech'],['Suki','suki','Health & Wellness Tech'],['The Motley Fool','themotleyfool','Publishing & Media'],['Truveta','truveta','Health & Wellness Tech'],
   ['Flatiron Health','flatironhealth','Health & Wellness Tech'],['Komodo Health','komodohealth','Health & Wellness Tech'],['OpenTable','opentable','Tech'],
   // Added 2026-12-18: Elsevier's own Greenhouse board (identity-verified: Elsevier clinical content / AI-evaluation roles). Its main board is Workday.
   ['Elsevier (RELX)','elsevier','Publishing & Media'],
@@ -209,6 +210,8 @@ export let ghSlugs = [
 ];
 
 export let levSlugs = [
+  // Added 2026-12-19 (wider coverage sweep): identity-verified from job titles and URLs
+  ['Aledade','aledade','Health & Wellness Tech'],['BrightEdge','brightedge','Tech'],['Houzz','houzz','Tech'],['Veeva','veeva','Tech'],
   // Added 2026-11-19 (coverage sweep: AI eval/data, analytics tools, market research, sports tech) - identity-verified from job titles
   ['Metabase','metabase','Data & Analytics'],
   ['Kitman Labs (Lever)','kitmanlabs','Sports'],  // Second Kitman board found 2026-11-07 (verified from posting text)
@@ -289,6 +292,7 @@ export let levSlugs = [
 
 export let ashbySlugs = [
   // Added 2026-12-19: identity-verified from job titles
+  ['Color Health','color-health','Health & Wellness Tech'],['Commure','Commure','Health & Wellness Tech'],['Elicit','elicit','AI / ML'],['Insitro','insitro','Health & Wellness Tech'],['Nabla','nabla','Health & Wellness Tech'],['Notable','notable','Health & Wellness Tech'],['People Data Labs','people-data-labs','Tech'],['Rula','rula','Health & Wellness Tech'],['SonderMind','Sondermind','Health & Wellness Tech'],['Sprig','sprig','Tech'],['Tennr','tennr','Health & Wellness Tech'],['Wheel','wheel','Health & Wellness Tech'],['Zus Health','zus-health','Health & Wellness Tech'],
   ['Benchling','benchling','Tech'],['NerdWallet','nerdwallet','Financial Data'],
   ['tonies GmbH','tonies'],  // moved off Personio, identity-checked 2026-12-16
   // Added 2026-12-10: moved off Greenhouse/Lever to Ashby (dead-board audit), identity-checked
