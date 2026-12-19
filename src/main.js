@@ -3568,7 +3568,7 @@ async function checkDeadLinks(jobs, signal) {
   // had been removed from BuiltIn back in January was still showing as "seen today" / "strong
   // match" in August with no dead-link badge at all, purely because it was never checked.
   const toCheck = jobs
-    .filter(j => j.url && !j._raw && !j._deadLink)
+    .filter(j => j.url && !j._raw && j._deadLink !== true)
     .filter(j => !/linkedin\.com|indeed\.com|glassdoor\.com/i.test(j.url));
   if (!toCheck.length) return;
 
@@ -3662,6 +3662,11 @@ async function checkDeadLinks(jobs, signal) {
         };
       }
 
+      // A job an earlier check couldn't verify (403) is checked again each scan; if it answers now, the old mark goes.
+      if (status !== 403 && currentJobs[idx]._deadLink === 'blocked') {
+        const { _deadLink, ...rest } = currentJobs[idx]; currentJobs[idx] = rest;
+        card?.querySelector('.badge-blocked')?.remove();
+      }
       if (status === 404 || status === 410 || status === 403) {
         // _locCorrectedThisPass is the existing "needs a full re-score + re-render, not just a
         // badge" trigger (see the end of this function) — reused here (not just for the 403/
