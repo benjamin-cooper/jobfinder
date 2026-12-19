@@ -7791,9 +7791,13 @@ async function runSearch(dryRun = false, atsOnly = false) {
 
     // Tag jobs that are new since the last search
     const prevUrls = new Set(LS.get(KEYS.prevUrls) || []);
+    // A job that left the list for a scan (a board that didn't answer, a filter that changed) and came back is not new:
+    // the pool remembers when it was first seen.
+    const _pool = LS.get(KEYS.pool) || {};
+    const _firstSeenBefore = u => _pool[u]?.firstSeen && Date.now() - _pool[u].firstSeen > 24 * 3600 * 1000;
     allJobs = allJobs.map(j => ({
       ...j,
-      isNewThisSearch: j.url && !prevUrls.has(j.url)
+      isNewThisSearch: !!j.url && !prevUrls.has(j.url) && !_firstSeenBefore(j.url)
     }));
     // Save current URLs for next search comparison
     LS.set(KEYS.prevUrls, allJobs.map(j => j.url).filter(Boolean));
