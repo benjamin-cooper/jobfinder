@@ -9,6 +9,10 @@ import path from 'path';
 import os from 'os';
 import zlib from 'zlib';
 
+// Every outbound request gets a time limit unless the caller set its own, so one hung upstream can't stall a scan for minutes.
+const _fetch = globalThis.fetch;
+globalThis.fetch = (url, opts = {}) => opts.signal ? _fetch(url, opts) : _fetch(url, { ...opts, signal: AbortSignal.timeout(45000) });
+
 const PORT = Number(process.env.JF_PORT) || 4174;
 
 const VERSION_URL = 'https://raw.githubusercontent.com/benjamin-cooper/jobfinder/main/version.json';

@@ -969,7 +969,9 @@ async function _fetchRetry(url, opts, tries = 3) {
   let last;
   for (let i = 0; i < tries; i++) {
     try {
-      const r = await fetch(url, opts);
+      // 30s per attempt; a caller's own abort (scan cancelled) still wins and is never retried
+      const limit = AbortSignal.timeout(30000);
+      const r = await fetch(url, { ...opts, signal: opts?.signal ? AbortSignal.any([opts.signal, limit]) : limit });
       if (r.status < 500 || i === tries - 1) return r;
       last = r;
     } catch (e) { if (e?.name === 'AbortError' || i === tries - 1) throw e; }
@@ -5173,17 +5175,33 @@ function _isPmOrTpmTitle(t) {
 // scored 88 with "domain-perfect fit" while the posting required "Fluency in R or Python ... for
 // statistical modeling"). Sentences mentioning preferred/nice-to-have/familiarity are ignored, and
 // basic/some proficiency is a mild ('some') signal instead of a hard one. SQL alone never triggers.
-const _CODE_LANG = String.raw`(?:\b(?:python|pyspark|pandas|numpy|scikit-?learn|tensorflow|pytorch|scala|java|c\+\+|golang|rust|julia)\b|(?-i:\bR\b)(?=\s*(?:,|/|or\b|and\b|programming|\)|for\b|studio)))`;
-const _CODE_STRONG = String.raw`(?:fluen\w+|proficien\w+|strong|advanced|expert\w*|deep|extensive|solid|hands[- ]on|demonstrated|significant)`;
-const _CODE_STRONG_RE = new RegExp(`${_CODE_STRONG}[^.;]{0,80}${_CODE_LANG}|${_CODE_LANG}[^.;]{0,60}${_CODE_STRONG}`, 'i');
-const _CODE_EXP_RE = new RegExp(`(?:experience|skills?|ability|proficiency|knowledge|programming|coding|scripting)[^.;]{0,60}\\b(?:in|with|using|of)\\b[^.;]{0,30}${_CODE_LANG}`, 'i');
+// Regex source made case-insensitive by hand: older browsers can't read the (?-i:...) modifier, and one unreadable regex
+// stops the whole app from loading. Escapes, character classes and group openers are left alone.
+const _ci = src => {
+  let out = '';
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === '\\') { out += c + (src[++i] ?? ''); }
+    else if (c === '[') { let j = i + 1; while (j < src.length && src[j] !== ']') { if (src[j] === '\\') j++; j++; } out += src.slice(i, j + 1); i = j; }
+    else if (c === '(' && src[i + 1] === '?') { const g = src.slice(i).match(/^\(\?(?:[:=!]|<[=!])/)[0]; out += g; i += g.length - 1; }
+    else if (/[a-z]/i.test(c)) out += '[' + c.toLowerCase() + c.toUpperCase() + ']';
+    else out += c;
+  }
+  return out;
+};
+const _CODE_LANG = '(?:' + _ci(String.raw`\b(?:python|pyspark|pandas|numpy|scikit-?learn|tensorflow|pytorch|scala|java|c\+\+|golang|rust|julia)\b`) + '|' + String.raw`\bR\b` + '(?=' + _ci(String.raw`\s*(?:,|/|or\b|and\b|programming|\)|for\b|studio)`) + '))';
+const _CODE_STRONG = _ci(String.raw`(?:fluen\w+|proficien\w+|strong|advanced|expert\w*|deep|extensive|solid|hands[- ]on|demonstrated|significant)`);
+const _CODE_STRONG_RE = new RegExp(`${_CODE_STRONG}[^.;]{0,80}${_CODE_LANG}|${_CODE_LANG}[^.;]{0,60}${_CODE_STRONG}`);
+const _CODE_EXP_RE = new RegExp(_ci(String.raw`(?:experience|skills?|ability|proficiency|knowledge|programming|coding|scripting)`) + '[^.;]{0,60}' + _ci(String.raw`\b(?:in|with|using|of)\b`) + '[^.;]{0,30}' + _CODE_LANG);
 const _CODE_SOFT_RE = /prefer\w*|nice[- ]to[- ]have|bonus|\ba plus\b|\bplus\b:|is a plus|are a plus|desirable|good to have|familiar\w*|exposure|not required|optional|would be great|ideally/i;
 const _CODE_WEAK_RE = /\b(?:basic|some|light|working knowledge|beginner)\b/i;
 // PM/TPM postings that explicitly require N+ years of product-management experience. The candidate has
 // none (see the seniority note in normalizeJobScore), so these can't present as good matches however well
 // the domain fits (Suno "Product Manager, ML Research" scored 95 while requiring "6+ years of product
 // management experience"). Preferred/nice-to-have sentences are ignored.
-const _PM_YEARS_RE = /\b\d{1,2}\s*\+?\s*(?:or more\s+)?years?\b[^.;]{0,45}(?:\bproduct (?:management|manager)\b|(?-i:\bPM\b))|(?:\bproduct (?:management|manager)\b|(?-i:\bPM\b))[^.;]{0,30}\b\d{1,2}\s*\+?\s*years?\b/i;
+const _PM_TERM = '(?:' + _ci(String.raw`\bproduct (?:management|manager)\b`) + '|' + String.raw`\bPM\b` + ')';
+const _PM_N_YEARS = _ci(String.raw`\b\d{1,2}\s*\+?\s*(?:or more\s+)?years?\b`);
+const _PM_YEARS_RE = new RegExp(_PM_N_YEARS + '[^.;]{0,45}' + _PM_TERM + '|' + _PM_TERM + '[^.;]{0,30}' + _ci(String.raw`\b\d{1,2}\s*\+?\s*years?\b`));
 function pmExperienceRequired(desc) {
   if (!desc || desc.length < 300) return false;
   for (const sent of desc.replace(/\s+/g, ' ').split(/(?<=[.;!?])\s+|\s•\s|\s-\s(?=[A-Z])/)) {
@@ -6607,10 +6625,16 @@ async function runSearch(dryRun = false, atsOnly = false) {
     // can't sink the rest. `gone(response, entry)` returns true for a board that no longer exists (and remembers it).
     const _readBoards = async (slugs, { request, read, failed, gone }) => (await Promise.all(slugs.map(async entry => {
       try {
-        const r = await request(entry);
-        if (gone?.(r, entry)) return [];
-        if (!r.ok) { failed.push(`${entry[0]} (${r.status})`); _failedBoards.add(entry[0]); return []; }
-        return await read(r, entry);
+        // A board that never answers is given up on after 75s (the backend itself gives up at 45s), so one stuck board can't hold the scan.
+        let timer;
+        const work = (async () => {
+          const r = await request(entry);
+          if (gone?.(r, entry)) return [];
+          if (!r.ok) { failed.push(`${entry[0]} (${r.status})`); _failedBoards.add(entry[0]); return []; }
+          return await read(r, entry);
+        })();
+        work.catch(() => {});
+        return await Promise.race([work, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timed out')), 75000); })]).finally(() => clearTimeout(timer));
       } catch (e) { if (e?.name !== 'AbortError') { failed.push(`${entry[0]} (${e?.message || 'error'})`); _failedBoards.add(entry[0]); } return []; }
     }))).flat();
     const _firstFew = (list, n) => list.slice(0, n).join(', ') + (list.length > n ? '…' : '');
