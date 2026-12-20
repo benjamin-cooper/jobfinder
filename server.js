@@ -224,12 +224,17 @@ function backupTracking() {
 }
 
 // Read body from request stream
+const MAX_BODY_BYTES = 200 * 1024 * 1024;
 function readBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
-    req.on('data', c => chunks.push(c));
-    req.on('end', () => { const b = Buffer.concat(chunks).toString(); req._rawBody = b; resolve(b); });
-    req.on('error', reject);
+    let size = 0, done = false;
+    const fail = e => { if (!done) { done = true; reject(e); } };
+    req.on('data', c => { size += c.length; if (size > MAX_BODY_BYTES) { fail(new Error('Body too large')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { if (done) return; done = true; const b = Buffer.concat(chunks).toString(); req._rawBody = b; resolve(b); });
+    req.on('error', fail);
+    req.on('aborted', () => fail(new Error('Upload interrupted')));
+    req.on('close', () => { if (!req.complete) fail(new Error('Upload interrupted')); });
   });
 }
 
@@ -1218,12 +1223,16 @@ async function handle(req, res) {
   if (storeKeyMatch) {
     let key;
     try { key = decodeURIComponent(storeKeyMatch[1]); } catch { res.writeHead(400); res.end('Bad key'); return; }
-    const store = readStore();
-
     if (req.method === 'POST') {
-      const body = await readBody(req);
+      // The body is read first, and the store is read, changed and written back with nothing awaited in between.
+      // Reading the store before the body arrived let two overlapping saves start from the same copy, so the
+      // second one silently erased the first.
+      let body;
+      try { body = await readBody(req); } catch { if (!res.writableEnded) { res.writeHead(400); res.end('Upload interrupted'); } return; }
       try {
-        store[key] = JSON.parse(body);
+        const value = JSON.parse(body);
+        const store = readStore();
+        store[key] = value;
         writeStore(store);
         res.writeHead(204); res.end();
       } catch {
@@ -1231,6 +1240,8 @@ async function handle(req, res) {
       }
       return;
     }
+
+    const store = readStore();
 
     if (req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(store[key] ?? null)); return;
@@ -1250,8 +1261,15 @@ async function handle(req, res) {
 setTimeout(backupTracking, 20000).unref();
 setInterval(backupTracking, 3600000).unref();
 
-http.createServer(handle).listen(PORT, '127.0.0.1', () => {
+// A request that throws answers 500; it must never take the whole backend down.
+const safeHandle = (req, res) => handle(req, res).catch(e => {
+  console.warn('[server] request failed:', req.method, req.url?.slice(0, 80), e?.message);
+  try { if (!res.headersSent) res.writeHead(500); if (!res.writableEnded) res.end(); } catch {}
+});
+process.on('unhandledRejection', e => console.warn('[server] unhandled rejection:', e?.message || e));
+process.on('uncaughtException', e => console.warn('[server] uncaught exception:', e?.message || e));
+http.createServer(safeHandle).listen(PORT, '127.0.0.1', () => {
   console.log(`  ➜  Backend: http://localhost:${PORT}`);
 });
-http.createServer(handle).on('error', () => {}).listen(PORT, '::1'); // "localhost" may resolve to either
+http.createServer(safeHandle).on('error', () => {}).listen(PORT, '::1'); // "localhost" may resolve to either
 
