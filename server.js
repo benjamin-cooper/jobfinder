@@ -438,6 +438,27 @@ async function handle(req, res) {
     return;
   }
 
+  // Recent news headlines about a company (Google News RSS). Cached a day so a repeat never asks Google again.
+  if (url.pathname === '/proxy/news' && req.method === 'GET') {
+    const q = (url.searchParams.get('q') || '').trim().slice(0, 120);
+    if (!q) { res.writeHead(400); res.end('Missing q'); return; }
+    const cacheKey = 'news:' + q.toLowerCase();
+    const cached = proxyCache.get(cacheKey);
+    if (cached && Date.now() - cached.ts < 24 * 60 * 60 * 1000) { res.writeHead(200, { 'Content-Type': 'application/json', 'X-Cache': 'HIT' }); res.end(cached.data); return; }
+    try {
+      const r = await fetch('https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=' + encodeURIComponent(q), { headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36' }, signal: AbortSignal.timeout(15000) });
+      if (!r.ok) { res.writeHead(r.status, { 'Content-Type': 'application/json' }); res.end('{"items":[]}'); return; }
+      const xml = await r.text();
+      const dec = t => t.replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+      const tag = (blk, n) => { const m = blk.match(new RegExp('<' + n + '[^>]*>([\\s\\S]*?)</' + n + '>')); return m ? dec(m[1]) : ''; };
+      const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 25).map(m => ({ title: tag(m[1], 'title'), link: tag(m[1], 'link'), date: tag(m[1], 'pubDate'), source: tag(m[1], 'source') }));
+      const data = JSON.stringify({ items });
+      proxyCache.set(cacheKey, { data, ts: Date.now() }); saveProxyCache();
+      res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(data);
+    } catch (e) { res.writeHead(502); res.end(JSON.stringify({ error: e.message })); }
+    return;
+  }
+
   if (url.pathname === '/proxy/ashby' && req.method === 'GET') {
     const slug = url.searchParams.get('slug');
     if (!slug) { res.writeHead(400); res.end('Missing slug'); return; }

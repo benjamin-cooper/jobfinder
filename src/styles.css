@@ -501,6 +501,7 @@
   .jc-locnote { font-size: 13px; color: var(--good); margin-left: 8px; }
   .jc-also { font-size: 13px; color: var(--sub); margin: 0 0 12px; line-height: 1.5; }
   .jc-also .jc-link { margin-left: 2px; }
+  .jc-news a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
   .jc-flag { font-size: 14px; color: var(--weak); margin: 0 0 16px; line-height: 1.6; }
   .why:has(+ .jc-flag) { margin-bottom: 8px; }
   .jc-flag b { font-weight: 700; }

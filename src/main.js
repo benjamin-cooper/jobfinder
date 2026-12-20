@@ -1439,18 +1439,28 @@ function renderSimilar(none = []) {
   if (!_similar.length) { out.innerHTML = '<span style="color:var(--muted)">None of the suggested companies has a job board on Greenhouse, Lever or Ashby that I could find.</span>'; return; }
   out.innerHTML = _similar.map((c, i) => `<label style="display:flex;gap:8px;align-items:flex-start;margin-bottom:10px;line-height:1.5;cursor:pointer;">
       <input type="checkbox" data-i="${i}" style="margin-top:4px;">
-      <span><b>${escapeHtml(c.name)}</b> <span style="color:var(--muted)">${c.like ? 'Like ' + escapeHtml(c.like) + '. ' : ''}${_SIM_LABEL[c.ats]}, ${c.count} open role${c.count === 1 ? '' : 's'}${c.confirmed ? '' : '. Check the roles before adding: I could not confirm this board is the same company'}.</span><br>
+      <span><button class="btn-small" id="sim-add-${i}" style="float:right;margin-left:10px;" onclick="event.preventDefault();addSimilarOne(${i})">Add to search</button><b>${escapeHtml(c.name)}</b> <span style="color:var(--muted)">${c.like ? 'Like ' + escapeHtml(c.like) + '. ' : ''}${_SIM_LABEL[c.ats]}, ${c.count} open role${c.count === 1 ? '' : 's'}${c.confirmed ? '' : '. Check the roles before adding: I could not confirm this board is the same company'}.</span><br>
       <span style="color:var(--muted)">For example: ${c.sample.map(escapeHtml).join('; ')}</span></span></label>`).join('')
-    + '<button class="btn-primary" style="margin-top:6px;" onclick="addSimilarCompanies()">Add selected companies</button>'
+    + '<button class="btn-primary" style="margin-top:6px;" onclick="addSimilarCompanies()">Add selected to my search</button>'
     + (none.length ? `<div style="color:var(--muted);margin-top:10px;">No board found on Greenhouse, Lever or Ashby for: ${none.map(escapeHtml).join(', ')}. They may use another job platform.</div>` : '');
 }
-function addSimilarCompanies() {
-  const picked = [...document.querySelectorAll('#similarResults input[type=checkbox]:checked')].map(c => _similar[+c.dataset.i]).filter(Boolean);
-  if (!picked.length) return;
-  picked.forEach(c => addSlugToList(_SIM_LABEL[c.ats], c.name, c.slug, null));
-  _similar = [];
-  document.getElementById('similarResults').innerHTML = `<span style="color:var(--accent2)">Added ${picked.length} compan${picked.length === 1 ? 'y' : 'ies'}. Your next scan reads their boards.</span>`;
+// Adding puts a company on your tracked list, so every scan from now on reads its board.
+function addSimilarOne(i) {
+  const c = _similar[i]; if (!c || c._added) return;
+  addSlugToList(_SIM_LABEL[c.ats], c.name, c.slug, null);
+  c._added = true;
+  const b = document.getElementById('sim-add-' + i);
+  if (b) { b.textContent = 'Added to search'; b.disabled = true; }
+  const cb = document.querySelector(`#similarResults input[data-i="${i}"]`); if (cb) { cb.checked = false; cb.disabled = true; }
 }
+function addSimilarCompanies() {
+  const picked = [...document.querySelectorAll('#similarResults input[type=checkbox]:checked')].map(c => +c.dataset.i).filter(i => _similar[i] && !_similar[i]._added);
+  if (!picked.length) return;
+  picked.forEach(addSimilarOne);
+  const out = document.getElementById('similarResults');
+  out.insertAdjacentHTML('afterbegin', `<div style="color:var(--accent2);margin-bottom:8px;">Added ${picked.length} compan${picked.length === 1 ? 'y' : 'ies'} to your search. Every scan from now on reads their boards.</div>`);
+}
+window.addSimilarOne = addSimilarOne;
 window.findSimilarCompanies = findSimilarCompanies;
 window.addSimilarCompanies = addSimilarCompanies;
 
@@ -3027,6 +3037,75 @@ function toggleProgressLog() {
 // ── Job card renderer ──────────────────────────────────────────────────────
 function scoreToTier(s) { return s >= 75 ? 'high' : s >= 50 ? 'mid' : 'low'; }
 
+// ── Layoff news hint ────────────────────────────────────────────────────────
+// When switched on, looks up recent news headlines about the companies at the top of your results and shows the ones
+// that mention layoffs. These are headlines from a news search, not facts: a card never says a company has no layoffs.
+const _LAYOFF_RE = /\blay(?:s|ing)?[\s-]*offs?\b|\blaid\s+off\b|\blays\s+off\b|job\s+cuts|\bcuts?\s+(?:\d+%?\s+(?:of\s+)?)?(?:its\s+|the\s+)?(?:workforce|staff|jobs|employees|headcount)|reduction\s+in\s+force|workforce\s+reduction|\bRIF\b|downsiz/i;
+const _NEWS_MAX_AGE = 120 * 86400000, _NEWS_REFRESH = 7 * 86400000, _NEWS_COMPANIES = 60;
+let _newsMap = null, _newsRunning = false;
+// True when a headline is about this company laying people off: the company and the layoff words sit close together in
+// one clause (not "Daily Digest: X halts training, Y lays off workers").
+function _headlineAbout(title, company) {
+  const raw = String(title).replace(/\s[-–|]\s[^-–|]+$/, '');
+  const words = _normCo(company).split(' ').filter(Boolean);
+  if (!words.length) return false;
+  const co = new RegExp('\\b' + words.map(w => w.replace(/[^a-z0-9]/g, '')).join('[\\s\\-.]*') + '\\b', 'i').exec(raw);
+  const lo = _LAYOFF_RE.exec(raw);
+  if (!co || !lo) return false;
+  const seg = lo.index >= co.index + co[0].length ? raw.slice(co.index + co[0].length, lo.index) : lo.index + lo[0].length <= co.index ? raw.slice(lo.index + lo[0].length, co.index) : '';
+  return !/[:;,.!?]/.test(seg) && seg.trim().split(/\s+/).filter(Boolean).length <= 5;
+}
+function _newsStore() { if (!_newsMap) { try { _newsMap = JSON.parse(localStorage.getItem('jf_layoff_news') || '{}'); } catch { _newsMap = {}; } } return _newsMap; }
+function toggleNews() {
+  const on = !!document.getElementById('newsToggle')?.checked;
+  localStorage.setItem('jf_news', on ? '1' : '0');
+  if (on) checkLayoffNews().catch(() => {}); else { _newsMap = null; renderJobsSoon(); }
+}
+function renderJobsSoon() { try { applyView(); } catch {} }
+async function checkLayoffNews() {
+  if (_newsRunning || localStorage.getItem('jf_news') !== '1' || _scanRunning) return;
+  if (Date.now() < +localStorage.getItem('jf_news_pause')) return; // the news search asked us to slow down
+  _newsRunning = true;
+  try {
+    const best = new Map();
+    for (const j of currentJobs) {
+      const k = _normCo(j.company); if (!k || (j.score || 0) < 60) continue;
+      if (!best.has(k) || best.get(k).score < j.score) best.set(k, { name: String(j.company), score: j.score });
+    }
+    const store = _newsStore(), now = Date.now();
+    const todo = [...best.entries()].sort((a, b) => b[1].score - a[1].score).slice(0, _NEWS_COMPANIES)
+      .filter(([k]) => !store[k] || now - store[k].ts > _NEWS_REFRESH);
+    let changed = false;
+    for (const [k, c] of todo) {
+      if (localStorage.getItem('jf_news') !== '1') break;
+      const q = `"${c.name.replace(/"/g, '')}" (layoffs OR "laid off" OR "job cuts" OR "reduction in force") when:120d`;
+      const r = await fetch(`${BACKEND}/proxy/news?q=${encodeURIComponent(q)}`).catch(() => null);
+      if (r && r.status === 429) { localStorage.setItem('jf_news_pause', Date.now() + 6 * 3600000); break; }
+      if (r && r.ok) {
+        const items = ((await r.json().catch(() => ({}))).items || []).filter(it => {
+          const t = new Date(it.date).getTime();
+          return it.title && /^https?:\/\//.test(it.link) && t > now - _NEWS_MAX_AGE && _headlineAbout(it.title, c.name);
+        }).sort((a, b) => new Date(b.date) - new Date(a.date));
+        const seen = new Set(), keep = [];
+        for (const it of items) { const sig = _normCo(it.title).slice(0, 40); if (!seen.has(sig)) { seen.add(sig); keep.push({ t: it.title, u: it.link, d: new Date(it.date).getTime(), s: it.source || '' }); } }
+        store[k] = { ts: Date.now(), items: keep.slice(0, 3) };
+        changed = true;
+        localStorage.setItem('jf_layoff_news', JSON.stringify(store));
+      }
+      await new Promise(res => setTimeout(res, 4000));
+    }
+    if (changed) { localStorage.setItem('jf_layoff_news', JSON.stringify(store)); renderJobsSoon(); }
+  } finally { _newsRunning = false; }
+}
+function _newsNote(company) {
+  if (localStorage.getItem('jf_news') !== '1') return '';
+  const e = _newsStore()[_normCo(company)];
+  if (!e || !e.items?.length) return '';
+  const it = e.items[0], d = new Date(it.d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return `In the news, not verified: <a href="${escapeHtml(it.u)}" target="_blank" rel="noopener noreferrer">${escapeHtml(it.t.slice(0, 120))}</a> (${escapeHtml(it.s || 'news')}, ${d})${e.items.length > 1 ? ' and ' + (e.items.length - 1) + ' more' : ''}`;
+}
+window.toggleNews = toggleNews;
+
 // ── Company hiring pulse ────────────────────────────────────────────────────
 // Each scan records, per company board, how many roles are open and how many were posted in the last 30 days.
 // A card says so only when that is unusual: a burst of postings, a board with nothing new, or a clear change in open roles.
@@ -3207,6 +3286,7 @@ function jobCard(j, minSal, idx, ctx) {
     ? `<div class="jc-also">Also at ${escapeHtml(stripHtml(String(j.company)))}: ${_sib.slice(0, 2).map(x => `<span title="${escapeHtml(stripHtml(String(x.title)))}">${escapeHtml(stripHtml(String(x.title)).slice(0, 48))} (${x.score})</span>`).join('; ')}${_sib.length > 2 ? `; ${_sib.length - 2} more` : ''}. <button class="jc-link" onclick="showCompany('${_jsStr(String(j.company))}')">Show this company</button></div>`
     : '';
   const _pulse = _pulseNote(j.company);
+  const _news = _newsNote(j.company);
   const html = `<div class="job ${stateClasses}" id="job-${idx}" data-url="${escapeHtml(url)}" data-score="${score}">
     <div class="jc-score ${_scoreTier}" title="Overall fit: ${tierLabel}">${score}</div>
     <div class="jc-main">
@@ -3216,6 +3296,7 @@ function jobCard(j, minSal, idx, ctx) {
       ${j.score_flag && j.score_flag !== 'null' ? '<div class="jc-flag"><b>Gap:</b> ' + _toYou(j.score_flag) + '</div>' : ''}
       ${_alsoHere}
       ${_pulse ? `<div class="jc-also jc-pulse">${escapeHtml(_pulse)}</div>` : ''}
+      ${_news ? `<div class="jc-also jc-news">${_news}</div>` : ''}
     </div>
     <div class="jc-side">
       ${sal ? `<div class="sal">${sal}</div>${belowMin ? '<div class="jc-below">Under your minimum</div>' : ''}` : `<div class="jc-nosal">Pay not listed</div>${j.pay_guess_max ? `<div class="jc-payguess" title="Typical pay in ${j.pay_guess_n} of ${escapeHtml(j.company || 'this company')}'s other postings that list it. Not from this posting.">Likely ${fmtSal(j.pay_guess_min, j.pay_guess_max)}, from other ${escapeHtml(j.company || '')} postings</div>` : ''}<button class="jc-link" onclick="checkSalary(${idx}, '${_jsStr(url)}')">Check posting</button><span id="sal-check-${idx}" class="jc-salcheck"></span>`}
@@ -4260,7 +4341,7 @@ async function checkDeadLinks(jobs, signal, { liveOnly = false } = {}) {
 // Settings, added titles, blocked companies and the profile live only in this browser. A copy goes to the disk store
 // (so the daily backup includes it), and a browser that has lost its data gets them back from that copy.
 // The API key is never copied.
-const _SETTINGS_SKIP = /^jf_(key|pool|seen|pulse|board_empty|title_suggestions|last_title_check|link_recheck|last_scan|last_ats_scan|dead_slugs|dead_slugs_ts|bad_gh_slugs|discover_runs|scan_snapshot|scan_snapshot_prev)$|cache/;
+const _SETTINGS_SKIP = /^jf_(key|pool|seen|pulse|layoff_news|news_pause|board_empty|title_suggestions|last_title_check|link_recheck|last_scan|last_ats_scan|dead_slugs|dead_slugs_ts|bad_gh_slugs|discover_runs|scan_snapshot|scan_snapshot_prev)$|cache/;
 function _browserSettings() {
   const out = {};
   for (let i = 0; i < localStorage.length; i++) {
@@ -8335,7 +8416,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
     updateScanStatus();
     updateATSAutoStatus();
     _saveSkippedTitles();
-    if (!dryRun && !_keptPrevious) { maybeAutoTitleCheck(); maybeHealBoards(); }
+    if (!dryRun && !_keptPrevious) { maybeAutoTitleCheck(); maybeHealBoards(); setTimeout(() => checkLayoffNews().catch(() => {}), 5000); }
     _scanBtnsIdle();
     document.getElementById('stopBtn').style.display = 'none';
   }
@@ -8501,6 +8582,7 @@ if (_savedProxy) {
 checkATSAutoRefresh();
 { const t = document.getElementById('autoTitlesToggle'); if (t) t.checked = localStorage.getItem('jf_auto_titles') === '1'; }
 { const t = document.getElementById('healToggle'); if (t) t.checked = localStorage.getItem('jf_heal') === '1'; }
+{ const t = document.getElementById('newsToggle'); if (t) t.checked = localStorage.getItem('jf_news') === '1'; }
 async function checkForUpdate() {
   try {
     const r = await fetch(`${BACKEND}/api/version`);
