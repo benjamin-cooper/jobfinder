@@ -511,6 +511,23 @@ function trackBoardHealth(sets) {
   _healSet('jf_board_empty', st);
 }
 
+// Is this job board really that company's? A short or common name ("Ramp", "Linear", "Scale") appears inside other words
+// and in ordinary sentences, so a plain "contains" test is not enough: names must match as whole words, and a name found
+// in job text must appear capitalised, in at least two postings (three for a one-word name).
+const _wordIn = (hay, needle) => !!hay && !!needle && (' ' + hay + ' ').includes(' ' + needle + ' ');
+function _boardIsCompany(name, ats, jobs, boardName) {
+  const co = _normCo(name);
+  if (ats === 'gh') {
+    const bn = _normCo(boardName);
+    return !!bn && co.length >= 3 && (bn === co || _wordIn(bn, co) || (bn.length >= 3 && _wordIn(co, bn)));
+  }
+  const disp = String(name).replace(/\(.*?\)/g, ' ').replace(/\b(Inc|LLC|Ltd|Corp|Corporation|Co|Company)\b\.?/gi, ' ').replace(/^\s*The\s+/i, '').replace(/\s+/g, ' ').trim();
+  if (disp.length < 4) return false;
+  const re = new RegExp('(?:^|[^A-Za-z0-9])' + disp.split(' ').map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s\\-]+') + '(?![A-Za-z0-9])');
+  const texts = jobs.slice(0, 8).map(j => String(j.descriptionPlain || j.description || j.descriptionHtml || '').replace(/<[^>]+>/g, ' ') + ' ' + (j.text || j.title || ''));
+  return texts.filter(t => re.test(t)).length >= (disp.includes(' ') ? 2 : 3);
+}
+
 // Looks for the company on the other two platforms. Returns { ats, slug, jobs, strong } or null.
 async function _healProbe(c) {
   const co = _normCo(c.name);
@@ -525,15 +542,8 @@ async function _healProbe(c) {
       const d = await r.json().catch(() => null);
       const jobs = ats === 'lever' ? (Array.isArray(d) ? d : []) : (d?.jobs || []);
       if (!jobs.length) continue;
-      let strong = false;
-      if (ats === 'gh') {
-        const b = await fetch(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(v)}`).then(x => x.ok ? x.json() : null).catch(() => null);
-        const bn = _normCo(b?.name);
-        strong = !!bn && bn.length >= 3 && co.length >= 3 && (bn === co || bn.includes(co) || co.includes(bn));
-      } else {
-        const texts = jobs.slice(0, 8).map(j => _normCo(String(j.descriptionPlain || j.description || j.descriptionHtml || '').replace(/<[^>]+>/g, ' ') + ' ' + (j.text || j.title || '')));
-        strong = co.length >= 4 && texts.filter(t => t.includes(co)).length >= 2;
-      }
+      const b = ats === 'gh' ? await fetch(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(v)}`).then(x => x.ok ? x.json() : null).catch(() => null) : null;
+      const strong = _boardIsCompany(c.name, ats, jobs, b?.name);
       return { ats, slug: v, jobs, strong, sample: jobs.slice(0, 3).map(j => j.title || j.text).filter(Boolean) };
     }
   }
@@ -567,7 +577,8 @@ async function healBoards() {
     st[c.ats + ':' + c.slug].probed = Date.now();
     _healSet('jf_board_empty', st);
     if (!hit) continue;
-    if (hit.strong) {
+    // A name match alone can't tell two companies with the same name apart, so a tiny board is offered, not switched.
+    if (hit.strong && hit.jobs.length >= 3) {
       const added = _healApply(c, hit);
       state.moved.push({ name: c.name, fromAts: c.ats, fromSlug: c.slug, ats: hit.ats, slug: hit.slug, jobs: hit.jobs.length, added, ind: c.ind || null });
     } else if (_healKnown(hit.ats, hit.slug)) {
@@ -1419,14 +1430,8 @@ async function _simFindBoard(name) {
       const d = await r.json().catch(() => null); if (!d) continue;
       const jobs = ats === 'lever' ? (Array.isArray(d) ? d : []) : (d.jobs || d.jobBoard?.jobs || []);
       if (!jobs.length) continue;
-      let confirmed = false;
-      if (ats === 'gh') {
-        const b = await fetch(`https://boards-api.greenhouse.io/v1/boards/${slug}`).then(x => x.ok ? x.json() : null).catch(() => null);
-        const bn = _normCo(b?.name); confirmed = !!bn && bn.length >= 3 && co.length >= 3 && (bn === co || bn.includes(co) || co.includes(bn));
-      } else {
-        const txt = jobs.slice(0, 10).map(j => _normCo(String(j.descriptionPlain || j.description || '').replace(/<[^>]+>/g, ' ') + ' ' + (j.text || j.title || '')));
-        confirmed = co.length >= 4 && txt.some(t => t.includes(co));
-      }
+      const b = ats === 'gh' ? await fetch(`https://boards-api.greenhouse.io/v1/boards/${slug}`).then(x => x.ok ? x.json() : null).catch(() => null) : null;
+      const confirmed = _boardIsCompany(name, ats, jobs, b?.name);
       const titles = jobs.map(j => j.title || j.text).filter(Boolean);
       return { ats, slug, count: jobs.length, confirmed, sample: titles.slice(0, 3) };
     }
