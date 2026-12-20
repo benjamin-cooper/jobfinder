@@ -3,11 +3,21 @@
 import { spawn, execSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import path from 'path';
+import fs from 'fs';
+import os from 'os';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const NODE = JSON.stringify(process.execPath);
-execSync(`${NODE} scripts/prune-dead-slugs.mjs --write`, { cwd: root, stdio: 'inherit' });
+// Checking every board slug is ~700 requests, so it runs at most once a day rather than on every restart.
+const PRUNE_MARK = path.join(os.homedir(), '.job-finder', 'last-prune');
+let _lastPrune = 0; try { _lastPrune = fs.statSync(PRUNE_MARK).mtimeMs; } catch {}
+if (Date.now() - _lastPrune > 24 * 3600 * 1000) {
+  try {
+    execSync(`${NODE} scripts/prune-dead-slugs.mjs --write`, { cwd: root, stdio: 'inherit' });
+    fs.mkdirSync(path.dirname(PRUNE_MARK), { recursive: true }); fs.writeFileSync(PRUNE_MARK, String(Date.now()));
+  } catch (e) { console.warn('Slug check failed, carrying on:', e?.message); }
+}
 execSync(`${NODE} ${JSON.stringify(path.join('node_modules', 'vite', 'bin', 'vite.js'))} build`, { cwd: root, stdio: 'inherit' });
 
 // Stop a stale copy still listening on our ports. Listeners only: without that, lsof also lists whatever is

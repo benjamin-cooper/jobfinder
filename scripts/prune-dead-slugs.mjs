@@ -14,7 +14,7 @@ import { dirname, join } from 'path';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const slugsPath = join(root, 'src/slugs.js');
 const DRY_RUN = !process.argv.includes('--write');
-const CONCURRENCY = 40;
+const CONCURRENCY = 8;
 
 // ── Parse slug lists from source ─────────────────────────────────────────────
 

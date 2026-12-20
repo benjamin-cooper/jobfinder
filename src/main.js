@@ -5763,6 +5763,7 @@ function loadCache() {
   // Migration: strip any raw HTML that survived in cached fields that are injected into card HTML.
   // Covers score_reason and score_flag (added later) in addition to description/why.
   let migrated = false;
+  let haikuCacheForLoc = null; // loaded in the location audit below; reused when pre-warming the caches
   const _hasHtml = s => !!s && (/<\/?[a-z]/i.test(s) || /&(?:lt|gt|amp|nbsp|mdash|ndash|quot|apos|#\d+|#x[0-9a-f]+);/i.test(s));
   cached.jobs = cached.jobs.map(j => {
     let changed = false;
@@ -5830,7 +5831,7 @@ function loadCache() {
     // Only jobs with _locStale or _locContradicted should be restricted.
     // Any previously-restricted jobs that are no longer flagged get the flag cleared,
     // so incorrectly-restricted jobs (e.g. from an overly-aggressive previous pass) recover.
-    const haikuCacheForLoc = _loadAICache(_HAIKU_KEY);
+    haikuCacheForLoc = _loadAICache(_HAIKU_KEY);
     let haikuLocUpdated = false;
     cached.jobs.forEach(j => {
       if (!j.url || !haikuCacheForLoc[j.url]) return;
@@ -5894,7 +5895,7 @@ function loadCache() {
   setScoringContext(null);
   // Pre-warm AI caches from stored results so the next ATS scan skips re-scoring jobs already seen.
   // Pass haikuCacheForLoc (already loaded above) to avoid a redundant LS read inside _prewarmAICaches.
-  _prewarmAICaches(cached.jobs, typeof haikuCacheForLoc !== 'undefined' ? haikuCacheForLoc : null);
+  _prewarmAICaches(cached.jobs, haikuCacheForLoc);
   document.getElementById('resultsToolbar').style.display = 'flex';
   document.getElementById('footnote').style.display = 'block';
   const cacheAgeHours = cached.ts ? (Date.now() - cached.ts) / 3600000 : 0;
@@ -6277,6 +6278,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
   // requests pause (scoring, searching) the latest log line is shown instead. The old text advanced on a
   // fixed clock, so it said "Almost done" while the scan was still fetching boards.
   let _boardsDone = 0, _boardsFailed = 0, _lastBoardTick = Date.now(), _keptPrevious = false;
+  let _trackScan = null; // board tracking, run only once the scan is known to have succeeded
   const _failedBoards = new Set(); // companies whose job board didn't answer this scan
   _scanHealth = [];
   let _boardsTotal = 900;
@@ -7487,14 +7489,16 @@ async function runSearch(dryRun = false, atsOnly = false) {
     if (_skippedTotal) {
       logLine(`Skipped ${_skippedTotal} cached-dead slug${_skippedTotal > 1 ? 's' : ''} (GH ${_deadGh.size} · Lever ${_deadLev.size} · Ashby ${_deadAshby.size} · Workday ${_deadWd.size} · Personio ${_deadPersonio.size}${GENERIC_ATS.map(a => ` · ${a.label} ${_gDead[a.key].size}`).join('')})`, 'filtered');
     }
-    if (!dryRun && !_keptPrevious) recordPulse([_ghStats, _levStats, _ashbyStats]);
-    if (!dryRun && !_keptPrevious && localStorage.getItem('jf_heal') === '1') {
-      trackBoardHealth([
-        { ats: 'gh', fetched: _ghFetch, stats: _ghStats, gone: _newDeadGh },
-        { ats: 'lever', fetched: _levFetch, stats: _levStats, gone: _newDeadLev },
-        { ats: 'ashby', fetched: _ashbyFetch, stats: _ashbyStats, gone: _newDeadAshby },
-      ]);
-    }
+    if (!dryRun) _trackScan = () => {
+      recordPulse([_ghStats, _levStats, _ashbyStats]);
+      if (localStorage.getItem('jf_heal') === '1') {
+        trackBoardHealth([
+          { ats: 'gh', fetched: _ghFetch, stats: _ghStats, gone: _newDeadGh },
+          { ats: 'lever', fetched: _levFetch, stats: _levStats, gone: _newDeadLev },
+          { ats: 'ashby', fetched: _ashbyFetch, stats: _ashbyStats, gone: _newDeadAshby },
+        ]);
+      }
+    };
     // Persist newly discovered dead slugs so they're skipped next scan
     const _anyNewGenericDead = GENERIC_ATS.some(a => _gNewDead[a.key].size > 0);
     if (_newDeadGh.size || _newDeadLev.size || _newDeadAshby.size || _newDeadWd.size || _newDeadPersonio.size || _anyNewGenericDead) {
@@ -8445,7 +8449,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
     updateScanStatus();
     updateATSAutoStatus();
     _saveSkippedTitles();
-    if (!dryRun && !_keptPrevious) { maybeAutoTitleCheck(); maybeHealBoards(); setTimeout(() => checkLayoffNews().catch(() => {}), 5000); }
+    if (!dryRun && !_keptPrevious) { try { _trackScan?.(); } catch (e) { console.warn('[scan] tracking failed:', e?.message); } maybeAutoTitleCheck(); maybeHealBoards(); setTimeout(() => checkLayoffNews().catch(() => {}), 5000); }
     _scanBtnsIdle();
     document.getElementById('stopBtn').style.display = 'none';
   }
