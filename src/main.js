@@ -960,6 +960,12 @@ function saveProxyUrl() {
 // If the API ever rejects it (400/404), every call falls back to Haiku 4.5 for the rest of this page session instead of failing.
 const HAIKU_DEFAULT = 'claude-haiku-5-5';
 const HAIKU_PREV = 'claude-haiku-4-5-20251001';
+const SONNET_MODEL = 'claude-sonnet-5-6';
+const OPUS_MODEL = 'claude-opus-5-6';
+// Sonnet and Opus 5 always think, thinking counts against max_tokens, and they reject sampling settings. So every request
+// to them gets room to think on top of the answer it asked for, low effort unless it set its own, and no temperature.
+const THINKING_HEADROOM = 4000;
+const _forThinkingModel = ({ temperature, top_p, top_k, ...b }) => ({ ...b, max_tokens: (b.max_tokens || 0) + THINKING_HEADROOM, output_config: { effort: 'low', ...b.output_config } });
 let _haiku5Rejected = false;
 let _creditsLow = false;
 const _isHaiku5 = m => /^claude-haiku-5/.test(m || '');
@@ -984,6 +990,7 @@ const _respText = data => (data?.content || []).filter(b => b.type === 'text').m
 async function anthroFetch(bodyObj, signal) {
   if (_creditsLow) return new Response(JSON.stringify({ error: { type: 'billing', message: 'credit balance too low (calls paused until page reload)' } }), { status: 400, headers: { 'Content-Type': 'application/json' } });
   let body = bodyObj;
+  if (/^claude-(sonnet|opus)-5/.test(body.model || '')) body = _forThinkingModel(body);
   if (_isHaiku5(body.model)) body = _haiku5Rejected ? _asPrevHaiku(body) : (body.output_config ? body : { ...body, output_config: { effort: 'low' } });
   let res = await _anthroSend(body, signal);
   if ((res.status === 400 || res.status === 404) && _isHaiku5(body.model)) {
@@ -1961,7 +1968,7 @@ async function tailorResume(idx) {
   const desc = j.description || '';
   try {
     const res = await anthroFetch({
-      model: 'claude-sonnet-4-6',
+      model: SONNET_MODEL,
       max_tokens: 800,
       messages: [{ role: 'user', content: `You are a resume optimization coach. Given this job posting and the candidate's current resume, provide specific, actionable suggestions to tailor the resume for this role. Focus on:
 1. Which existing bullet points to emphasize or reword to match the job
@@ -2316,7 +2323,7 @@ async function generateProfileSummary() {
   btn.disabled = true; btn.textContent = 'Writing…';
   _wizSay('wGenStatus', 'Claude is reading your resume, about 10 seconds…');
   try {
-    const summary = await _generateProfileSummaryText(resume, { loc: location, minSal: salary, industries, model: 'claude-sonnet-4-6' });
+    const summary = await _generateProfileSummaryText(resume, { loc: location, minSal: salary, industries, model: SONNET_MODEL });
     document.getElementById('wSummaryPreview').value = summary;
     _wizSay('wGenStatus', '');
     wizardStep(5);
@@ -2419,6 +2426,9 @@ function initKeyField() {
   // One-time: browsers that saved the old default (Haiku 4.5) move to Haiku 5.5; choosing 4.5 again afterwards sticks.
   if (!localStorage.getItem('jf_model_h55') && (!savedModel || savedModel === HAIKU_PREV)) { savedModel = HAIKU_DEFAULT; localStorage.setItem('jf_model', savedModel); }
   localStorage.setItem('jf_model_h55', '1');
+  // A browser that saved an earlier Sonnet or Opus moves to the current one.
+  const _moved = { 'claude-sonnet-4-6': SONNET_MODEL, 'claude-opus-4-6': OPUS_MODEL }[savedModel];
+  if (_moved) { savedModel = _moved; localStorage.setItem('jf_model', savedModel); }
   if (savedModel) {
     const sel = document.getElementById('modelSelect');
     if (sel) sel.value = savedModel;
@@ -3436,7 +3446,7 @@ async function checkSalary(idx, url) {
   if (!apiKey) { el.textContent = 'no API key'; return; }
   try {
     const res = await anthroFetch({
-      model: 'claude-sonnet-4-6',
+      model: SONNET_MODEL,
       max_tokens: 150,
       tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }],
       messages: [{ role: 'user', content: 'Fetch this job posting and tell me the salary range if listed. URL: ' + url + '. Reply with ONLY the salary range (e.g. "$120k - $150k") or "not listed" if not found.' }]
@@ -3458,7 +3468,7 @@ async function checkActive(idx, url) {
   if (!apiKey) { btn.textContent = 'Check it\'s still open'; btn.disabled = false; status.textContent = 'Add an API key in Settings first'; return; }
   try {
     const res = await anthroFetch({
-      model: document.getElementById('modelSelect')?.value || 'claude-sonnet-4-6',
+      model: document.getElementById('modelSelect')?.value || SONNET_MODEL,
       max_tokens: 400,
       tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }],
       messages: [{ role: 'user', content: `Fetch this URL and tell me if the job posting is still open and accepting applications: ${url}\nReply with ONLY one word: ACTIVE, CLOSED, or UNKNOWN.` }]
@@ -3500,7 +3510,7 @@ async function handlePostingClick(e, idx, url) {
         const apiKey = getKey();
         if (!apiKey) return;
         const res = await anthroFetch({
-          model: 'claude-sonnet-4-6',
+          model: SONNET_MODEL,
           max_tokens: 150,
           tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }],
           messages: [{ role: 'user', content: 'Does this URL return a valid job posting or a 404/error page? URL: ' + url + '. Reply with only VALID or DEAD.' }]
@@ -4601,7 +4611,7 @@ async function verifyCityOnlyLocations(jobs, apiKey, signal) {
     await Promise.all(withoutDesc.map(async j => {
       try {
         const res = await anthroFetch({
-          model: 'claude-sonnet-4-6',
+          model: SONNET_MODEL,
           max_tokens: 150,
           tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }],
           messages: [{ role: 'user', content: `Fetch this job posting and find the actual work location. URL: ${j.url}\n\nReply with ONLY one of these (no other text):\nREMOTE\nTIMEZONE:EST\nHYBRID:City, State\nONSITE:City, State` }]
@@ -5079,8 +5089,8 @@ const HAIKU_VER = 6 + (TUNED ? 0 : 1000); // v6: salary guidance (top of range >
 const SCORING_MODEL = HAIKU_DEFAULT;
 const SCORING_MODEL_FALLBACK = HAIKU_PREV;
 let _scoringModelInUse = SCORING_MODEL;
-// Haiku 5.5 rejects any non-default temperature (400); older models accept it.
-const _samplingFor = model => /^claude-haiku-5/.test(model || '') ? {} : { temperature: 0.2 };
+// The 5-series models reject a temperature setting (400); older models accept it.
+const _samplingFor = model => /^claude-(haiku|sonnet|opus)-5/.test(model || '') ? {} : { temperature: 0.2 };
 const AI_CEILING_BUFFER = 8; // points a job's score may exceed the AI scorer's own holistic score
 const _EXCERPT_FLAG_RE = /no (?:detailed )?(?:job )?description|description (?:is|was) (?:missing|not provided|truncated)|(?:posting|description) is truncated|truncated (?:posting|description)/i; // verdicts that blamed our own excerpt; re-read once
 // Web-search finds copied onto a third-party listing site (Indeed, showbizjobs, a job-board clone) are hidden
@@ -8530,7 +8540,7 @@ Write a compelling cover letter. Be specific — reference actual projects and r
   try {
     const clKey = getKey();
     if (!clKey) { output.innerHTML = `<span style="color:#ffa199">There's no Anthropic key yet. Add one in Settings, under Claude.</span>`; btn.disabled = false; indicator.classList.remove('show'); return; }
-    const res = await anthroFetch({ model: 'claude-sonnet-4-6', max_tokens: 1000, system: sys, messages: [{ role: 'user', content: msg }] });
+    const res = await anthroFetch({ model: SONNET_MODEL, max_tokens: 1000, system: sys, messages: [{ role: 'user', content: msg }] });
     const letter = await _replyText(res);
     if (!letter) throw new Error('Claude sent an empty reply. Try again.');
     if (currentJob === job) output.textContent = letter;
