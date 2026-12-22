@@ -3185,6 +3185,9 @@ function showCompany(name) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 window.showCompany = showCompany;
+// Only web addresses become links: a posting that carried a script address would otherwise be clickable.
+const _webUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '';
+
 function jobCard(j, minSal, idx, ctx) {
   // Final-pass sanitize all AI-generated fields injected raw into HTML — catches anything that
   // slipped past renderJobs/loadCache pre-processing (e.g. cache load without a full re-scan).
@@ -3279,7 +3282,7 @@ function jobCard(j, minSal, idx, ctx) {
   const link = isDeadUrl
     ? `<span style="font-family:'Source Sans 3',sans-serif;font-size:11px;color:var(--danger);border:1px solid rgba(248,113,113,0.35);border-radius:8px;padding:6px 14px;">Posting expired</span>`
     : url
-    ? `<a href="${escapeHtml(url)}" class="${linkClass}" target="_blank" id="link-${idx}" onclick="handlePostingClick(event, ${idx}, '${_jsStr(url)}')"> ${linkLabel}</a>`
+    ? `<a href="${escapeHtml(_webUrl(url))}" class="${linkClass}" target="_blank" id="link-${idx}" onclick="handlePostingClick(event, ${idx}, '${_jsStr(url)}')"> ${linkLabel}</a>`
     : '';
 
   const dims = [
@@ -3321,7 +3324,7 @@ function jobCard(j, minSal, idx, ctx) {
     </div>
     <div class="fit">${_fitHtml}
       <div class="quick">
-        ${url && !isDeadUrl ? `<a href="${escapeHtml(url)}" class="qb qb-open" target="_blank" onclick="handlePostingClick(event, ${idx}, '${_jsStr(url)}')">Open posting</a>` : ''}
+        ${_webUrl(url) && !isDeadUrl ? `<a href="${escapeHtml(_webUrl(url))}" class="qb qb-open" target="_blank" onclick="handlePostingClick(event, ${idx}, '${_jsStr(url)}')">Open posting</a>` : ''}
         <button class="qb ${isFav ? 'on' : ''}" id="fav-${idx}" onclick="toggleFavBtn('${_jsStr(url)}', ${idx})">${isFav ? 'Saved' : 'Save'}</button>
         <button class="qb no" id="dismiss-${idx}" onclick="toggleDismissReasons(${idx})">Not for me</button>
         <button class="qb qb-more" id="more-toggle-${idx}" onclick="toggleMoreActions(${idx})" aria-expanded="false">More ▾</button>
@@ -3792,7 +3795,7 @@ function applyView() {
     // Append collapsed filtered section (only on 'all' tab, only if there are dropped jobs)
     if (droppedJobs.length && currentView === 'all') {
       const items = droppedJobs.map(j => {
-        const href = j.url ? `href="${escapeHtml(j.url)}" target="_blank" rel="noopener"` : '';
+        const href = j.url ? `href="${escapeHtml(_webUrl(j.url))}" target="_blank" rel="noopener"` : '';
         return `<div class="filtered-item">
           <span class="fi-reason">${escapeHtml(j._dropReason || 'filtered')}</span>
           <a class="fi-title" ${href}>${escapeHtml(j.title || 'Untitled')}</a>
@@ -3903,7 +3906,7 @@ function renderTracker() {
       const isDeadUrl = j.url && /[?&]error=true/i.test(j.url);
       const linkHtml = isDeadUrl
         ? `<span style="font-family:'Source Sans 3',sans-serif;font-size:10px;color:var(--danger);">expired</span>`
-        : j.url ? `<a class="tracker-link" href="${escapeHtml(j.url)}" target="_blank">view →</a>` : '';
+        : j.url ? `<a class="tracker-link" href="${escapeHtml(_webUrl(j.url))}" target="_blank">view →</a>` : '';
       const d = j._statusData || {};
       const detailId = `tdet-${stage.key}-${rowIdx}`;
       const safeUrl = _jsStr(j.url);
@@ -3971,7 +3974,7 @@ function renderFollowupBanner() {
   });
   if (!due.length) { banner.classList.remove('show'); return; }
   itemsEl.innerHTML = due.map(j =>
-    `<span class="followup-item"><a href="${escapeHtml(j.url)}" target="_blank" style="color:var(--accent);text-decoration:none;">${escapeHtml(j.title)}${j.company ? ' @ ' + escapeHtml(j.company) : ''}</a> <span style="font-family:'Source Sans 3',sans-serif;font-size:10px;color:var(--muted);">(${escapeHtml(j.followUpDate)})</span></span>`
+    `<span class="followup-item"><a href="${escapeHtml(_webUrl(j.url))}" target="_blank" style="color:var(--accent);text-decoration:none;">${escapeHtml(j.title)}${j.company ? ' @ ' + escapeHtml(j.company) : ''}</a> <span style="font-family:'Source Sans 3',sans-serif;font-size:10px;color:var(--muted);">(${escapeHtml(j.followUpDate)})</span></span>`
   ).join(' &nbsp;·&nbsp; ');
   banner.classList.add('show');
 }
@@ -6635,7 +6638,16 @@ async function runSearch(dryRun = false, atsOnly = false) {
     const _proxyUrl = (route, slug) => `${BACKEND}/proxy/${route}?slug=${encodeURIComponent(slug)}`;
     // Reads every board in `slugs` at once. A board that fails is noted in `failed` and yields nothing, so one board
     // can't sink the rest. `gone(response, entry)` returns true for a board that no longer exists (and remembers it).
-    const _readBoards = async (slugs, { request, read, failed, gone }) => (await Promise.all(slugs.map(async entry => {
+    // Six boards at a time, which is what the browser sends to the backend at once. Starting them all together left most
+    // waiting in line with their time limit already running, so a slow connection wrote healthy boards off unasked.
+    const _BOARDS_AT_ONCE = 6;
+    const _inTurn = async (list, fn) => {
+      const out = new Array(list.length);
+      let next = 0;
+      await Promise.all(Array.from({ length: Math.min(_BOARDS_AT_ONCE, list.length) }, async () => { while (next < list.length) { const i = next++; out[i] = await fn(list[i]); } }));
+      return out;
+    };
+    const _readBoards = async (slugs, { request, read, failed, gone }) => (await _inTurn(slugs, async entry => {
       try {
         // A board that never answers is given up on after 75s (the backend itself gives up at 45s), so one stuck board can't hold the scan.
         let timer;
@@ -6648,7 +6660,7 @@ async function runSearch(dryRun = false, atsOnly = false) {
         work.catch(() => {});
         return await Promise.race([work, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timed out')), 75000); })]).finally(() => clearTimeout(timer));
       } catch (e) { if (e?.name !== 'AbortError') { failed.push(`${entry[0]} (${e?.message || 'error'})`); _failedBoards.add(entry[0]); } return []; }
-    }))).flat();
+    })).flat();
     const _firstFew = (list, n) => list.slice(0, n).join(', ') + (list.length > n ? '…' : '');
     const _logResponded = (label, ok, asked, matches, failed) => {
       _scanHealth.push({ label, ok, asked });
